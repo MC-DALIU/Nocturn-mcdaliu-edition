@@ -12,6 +12,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.nio.file.Files
+import kotlin.math.roundToInt
+
+internal fun steppedVolume(current: Float, steps: Int): Float =
+    (((current.coerceIn(0f, 1f) * 100f).roundToInt() + steps).coerceIn(0, 100)) / 100f
 
 internal enum class PlayMode(val label: String) {
     Order("顺序播放"), Loop("列表循环"), Single("单曲循环"), Shuffle("随机播放"),
@@ -128,6 +132,27 @@ internal class DesktopPlayer(
             playing -> audio.pause()
             else -> audio.resume()
         }
+    }
+
+    fun play() {
+        when {
+            loading -> Unit
+            current == null -> {
+                val tracks = initialTracks()
+                if (tracks.isEmpty()) notify("请先选择歌曲或打开音频文件") else play(tracks.first(), tracks)
+            }
+            !active -> play(requireNotNull(current), queue)
+            !playing -> audio.resume()
+        }
+    }
+
+    fun pause() {
+        if (active && playing) audio.pause()
+    }
+
+    /** One mouse-wheel notch equals one volume percentage point. */
+    fun adjustVolume(steps: Int) {
+        setVolume(steppedVolume(if (muted) 0f else volume, steps))
     }
 
     fun seek(ms: Long) {

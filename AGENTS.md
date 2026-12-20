@@ -17,7 +17,7 @@ Nocturn is a private, offline-first NetEase Cloud Music ecosystem providing a lo
     - `screens/`: Feature screens (Home, Library, Player, Playlist, Search, Settings).
     - `state/`: Unidirectional UI state contracts and store holders.
   - `src/test`: Robolectric + Compose UI tests and host-rendered deterministic screenshots in `app/build/screenshots/`.
-- `desktop/`: Windows x64 desktop preview (`dev.nocturn.desktop`): Compose Desktop UI, JavaFX Media playback, LocalAPI child-process runtime and self-contained portable packaging. Uses the shared `NowPlayingLayout`, `PlayerControls` and `LyricsView` sources with JVM platform adapters; see `desktop/README.md`.
+- `desktop/`: Windows x64 / Linux x64 desktop preview (`dev.nocturn.desktop`): Compose Desktop UI, JavaFX Media playback, LocalAPI child-process runtime and self-contained portable packaging. Uses the shared `NowPlayingLayout`, `PlayerControls` and `LyricsView` sources with JVM platform adapters; see `desktop/README.md`.
 - `local-api/`: Kotlin Multiplatform (KMP) client.
   - `src/commonMain`: HTTP client, endpoints, operations, data models, and lyrics parsers.
   - `src/androidMain`: Android platform factory.

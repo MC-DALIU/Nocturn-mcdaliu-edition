@@ -25,7 +25,7 @@ internal fun writableDataDir(primary: Path, fallback: Path): Path {
 fun main(args: Array<String>) {
     val executable = Path.of(requireNotNull(System.getProperty("jpackage.app-path")))
     val home = executable.parent
-    val primary = Path.of(System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home"), "Nocturn")
+    val primary = nocturnDataRoot()
     val data = writableDataDir(primary, home.resolveSibling("Nocturn-data"))
     val cache = Files.createDirectories(data.resolve("cache"))
     val player = ProcessBuilder(

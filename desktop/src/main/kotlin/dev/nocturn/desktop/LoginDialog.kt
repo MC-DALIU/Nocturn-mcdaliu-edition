@@ -61,7 +61,7 @@ internal fun LoginDialog(ui: DesktopState) {
                     image?.let { Image(it, "登录二维码", Modifier.size(202.dp)) } ?: CircularProgressIndicator()
                 }
                 Text(status)
-                Text("登录状态将加密保存在当前 Windows 账户下", style = MaterialTheme.typography.bodySmall)
+                Text("登录状态将加密保存在当前本机账户下", style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { if (retry) TextButton({ attempt++ }) { Text("重新获取") } },

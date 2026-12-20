@@ -14,7 +14,7 @@
 
 Nocturn 将 Android 客户端、Kotlin Multiplatform API 客户端和 Node.js 本地服务打包进同一个应用。启动后，应用进程内的 LocalAPI 在 `127.0.0.1` 提供服务，界面、播放、账号与数据访问由一套完整的本地架构协同完成。
 
-**Windows 桌面预览版**可在仓库根目录运行 `.\gradlew.bat :desktop:run`。支持新歌推荐、搜索、在线播放、本地音乐、播放队列和同步歌词。详见 [Windows 使用和打包说明](desktop/README.md)。以下功能介绍和截图以 Android 端为准。
+**桌面预览版（Windows x64 / Linux x64）**可在仓库根目录运行 `.\gradlew.bat :desktop:run`（Windows）或 `./gradlew :desktop:run`（Linux）；Linux 自包含打包使用 `./desktop/package.sh`。支持新歌推荐、搜索、在线播放、本地音乐、播放队列和同步歌词；Linux 版还支持系统缩放适配与 MPRIS 媒体控制。详见 [桌面使用和打包说明](desktop/README.md)。以下功能介绍和截图以 Android 端为准。
 
 > **Android 兼容性**：最低安装版本为 Android 7.0（API 24）。Android 7.0～9 使用基础 Compose 歌词视图，支持 YRC 逐字高亮和 LRC 逐行高亮。Android 10 起使用 Accompanist Lyrics UI。
 
@@ -84,7 +84,7 @@ Node.js LocalAPI (local-api-node/)
 | 目录 | 职责 |
 | --- | --- |
 | `app/` | Android 客户端、导航、播放、歌词、账号与自适应 UI。 |
-| `desktop/` | Windows x64 客户端、JavaFX 播放、LocalAPI 子进程管理和免安装打包。 |
+| `desktop/` | Windows x64 / Linux x64 桌面客户端、JavaFX 播放、LocalAPI 子进程管理和免安装打包。 |
 | `local-api/` | KMP 类型化客户端、数据模型、操作封装与歌词解析。 |
 | `local-api-android/` | 内嵌 Node 运行时的 Android 生命周期、JNI、鉴权与健康检查。 |
 | `local-api-node/` | 独立 npm 工程，负责白名单端点、Provider 适配和 Android 资源 bundle。 |

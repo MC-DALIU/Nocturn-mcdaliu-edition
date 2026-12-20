@@ -85,7 +85,7 @@ internal fun JsonObject.playlists(key: String) = success().objects(key).mapNotNu
 }.distinctBy { it.id }
 
 internal class Music(
-    private val sessions: WindowsSessionStore? = null,
+    private val sessions: SessionStore? = null,
     private val start: suspend () -> LocalApiClient,
 ) {
     constructor(start: suspend () -> LocalApiClient) : this(null, start)

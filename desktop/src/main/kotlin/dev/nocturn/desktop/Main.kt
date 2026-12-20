@@ -15,7 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -33,17 +35,30 @@ import java.awt.Dimension
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.GraphicsEnvironment
+import kotlin.math.roundToInt
 
-fun main() = application {
-    val screen = remember { GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
-    val state = rememberWindowState(width = minOf(screen.width - 32, 1240).dp, height = minOf(screen.height - 32, 816).dp)
-    val shortcuts = remember { WindowShortcuts() }
-    Window(
-        onCloseRequest = ::exitApplication, title = "Nocturn", state = state,
-        onPreviewKeyEvent = shortcuts::dispatch,
-    ) {
-        LaunchedEffect(window) { window.minimumSize = Dimension(500, 450) }
-        NocturnDesktop(window, shortcuts)
+fun main() {
+    val uiScale = detectDesktopUiScale()
+    application {
+        val screen = remember { GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
+        // Compose Desktop sends WindowState dp values to AWT as raw pixels. Scale the window
+        // here, then provide the same density to the Compose content so the layout matches.
+        val state = rememberWindowState(
+            width = (minOf(screen.width / uiScale - 32f, 1240f) * uiScale).roundToInt().dp,
+            height = (minOf(screen.height / uiScale - 32f, 816f) * uiScale).roundToInt().dp,
+        )
+        val shortcuts = remember { WindowShortcuts() }
+        Window(
+            onCloseRequest = ::exitApplication, title = "Nocturn", state = state,
+            onPreviewKeyEvent = shortcuts::dispatch,
+        ) {
+            LaunchedEffect(window) {
+                window.minimumSize = Dimension((500f * uiScale).roundToInt(), (450f * uiScale).roundToInt())
+            }
+            CompositionLocalProvider(LocalDensity provides Density(uiScale, fontScale = 1f)) {
+                NocturnDesktop(window, shortcuts)
+            }
+        }
     }
 }
 
@@ -323,16 +338,17 @@ private fun NocturnDesktop(window: Frame, shortcuts: WindowShortcuts) {
     }
     val dataFolder = remember {
         System.getenv("NOCTURN_LIBRARY_DIR") ?: System.getProperty("nocturn.dataDir")
-            ?: System.getenv("LOCALAPPDATA")?.let { "$it/Nocturn" }
-            ?: (System.getProperty("user.home") + "/Nocturn")
+            ?: nocturnDataRoot().toString()
     }
     val library = remember {
         LibraryStore(java.io.File(dataFolder, "library.json")) { notify("无法读写本地音乐库") }
     }
     val ui = remember {
-        val sessions = WindowsSessionStore(java.nio.file.Path.of(dataFolder, "session.dpapi"))
+        val sessionFileName = if (isWindowsPlatform()) "session.dpapi" else "session.enc"
+        val sessions = createSessionStore(java.nio.file.Path.of(dataFolder, sessionFileName))
         DesktopState(scope, Music(sessions, runtime::start), library, ::notify)
     }
+    MprisBridge(ui.player)
     val focusManager = LocalFocusManager.current
     fun openFiles() {
         val chooser = FileDialog(window, "打开本地音乐", FileDialog.LOAD).apply {
@@ -376,7 +392,7 @@ private fun NocturnDesktop(window: Frame, shortcuts: WindowShortcuts) {
         } catch (_: Exception) {
             notify("暂时无法恢复登录，已保留登录记录")
         } catch (_: LinkageError) {
-            notify("无法使用 Windows 登录存储，请重新扫码")
+            notify("无法使用本机登录存储，请重新扫码")
         }
     }
     fun shortcut(event: KeyEvent): Boolean {

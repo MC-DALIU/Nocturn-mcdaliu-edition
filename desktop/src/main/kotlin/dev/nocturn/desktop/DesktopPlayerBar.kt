@@ -30,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -51,14 +53,18 @@ internal fun DesktopPlayerBar(
     onQueue: () -> Unit,
     onExpand: () -> Unit,
 ) {
-    Surface(Modifier.fillMaxWidth().testTag("desktop-player-bar"), color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(
+        Modifier.fillMaxWidth().volumeWheel(player).testTag("desktop-player-bar"),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
         BoxWithConstraints {
             val wide = maxWidth >= 840.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
             val inlineVolume = maxWidth >= 960.dp
+            val inlineTransport = maxWidth >= 960.dp
             val room = maxWidth >= 600.dp
             Column {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(Modifier.padding(horizontal = if (wide) 20.dp else 8.dp, vertical = 6.dp)) {
+                Column(Modifier.padding(horizontal = if (wide) 20.dp else 8.dp, vertical = 4.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -66,10 +72,19 @@ internal fun DesktopPlayerBar(
                                 .clickable(enabled = player.current != null, onClickLabel = "展开播放器", onClick = onExpand))
                             if (room && player.current != null) LikeAction(liked, onLike)
                         }
-                        if (wide) {
+                        if (wide && inlineTransport) {
+                            Row(
+                                Modifier.weight(1.45f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Transport(player)
+                                Timeline(player, Modifier.weight(1f).widthIn(max = 640.dp))
+                            }
+                        } else if (wide) {
                             Column(Modifier.weight(1.45f), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Transport(player)
-                                Timeline(player)
+                                Timeline(player, Modifier.widthIn(max = 640.dp).fillMaxWidth())
                             }
                         } else Transport(player)
                         Row(
@@ -83,9 +98,23 @@ internal fun DesktopPlayerBar(
                             ActionIcon(Icons.AutoMirrored.Outlined.QueueMusic, "播放队列", onClick = onQueue)
                         }
                     }
-                    if (!wide) Timeline(player)
+                    if (!wide) Timeline(player, Modifier.widthIn(max = 640.dp).fillMaxWidth())
                 }
             }
+        }
+    }
+}
+
+/** Wheel over the player bar adjusts volume by one percentage point per notch. */
+internal fun Modifier.volumeWheel(player: DesktopPlayer): Modifier = pointerInput(player) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            if (event.type != PointerEventType.Scroll) continue
+            val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+            if (delta == 0f) continue
+            event.changes.forEach { it.consume() }
+            player.adjustVolume(if (delta < 0f) 1 else -1)
         }
     }
 }
@@ -147,7 +176,7 @@ private fun TrackSummary(player: DesktopPlayer, wide: Boolean, modifier: Modifie
 @Composable
 private fun TrackLabel(track: Track?, wide: Boolean, trial: Boolean) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Cover(track, Modifier.size(if (wide) 60.dp else 48.dp).clip(MaterialTheme.shapes.small))
+        Cover(track, Modifier.size(if (wide) 48.dp else 44.dp).clip(MaterialTheme.shapes.small))
         Column(Modifier.weight(1f)) {
             Text(
                 track?.title ?: "尚未播放",
@@ -195,7 +224,7 @@ private fun Transport(player: DesktopPlayer) {
 }
 
 @Composable
-private fun Timeline(player: DesktopPlayer) {
+private fun Timeline(player: DesktopPlayer, modifier: Modifier = Modifier) {
     val duration = player.durationMs
     val fraction = if (duration > 0) (player.positionMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
     var scrub by remember(player.current) { mutableStateOf<Float?>(null) }
@@ -205,7 +234,7 @@ private fun Timeline(player: DesktopPlayer) {
     val elapsed = formatDuration(scrub?.let { (it * duration).roundToLong() } ?: player.positionMs)
     val total = formatDuration(duration)
     Row(
-        Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+        modifier,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

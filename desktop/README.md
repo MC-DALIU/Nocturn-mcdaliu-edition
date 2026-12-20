@@ -1,6 +1,6 @@
-# Nocturn 桌面预览版 · Windows x64
+# Nocturn 桌面预览版 · Windows x64 / Linux x64
 
-## 使用免安装版
+## Windows x64 使用免安装版
 
 播放器优先在 `%LOCALAPPDATA%\Nocturn` 存放音乐库和缓存。如果该目录无法写入，会使用应用文件夹同级的 `Nocturn-data`。在线音频会先缓存到临时文件再播放，单曲上限为 128 MiB。切换歌曲时会尝试清理，仍被 Windows 占用的文件在程序退出后再次清理。
 
@@ -50,9 +50,33 @@ powershell.exe -NoProfile -File .\desktop\package.ps1
 
 脚本使用 JDK 21 的 `jpackage`，将应用和运行时写入 `desktop\build\windows-x64\Nocturn`。请先关闭正在使用该目录的应用。再次打包时，旧目录会加上时间戳保留。清理 Gradle 构建目录前请先复制需要保留的版本。脚本会尝试附带当前 Node.js 版本的许可文件，如出现许可下载警告，分发前需补齐该文件。
 
+## Linux x64 构建与运行
+
+前置：Linux x86_64、JDK 21（含 `jpackage`）、x64 Node.js 18+ 与 npm、python3；仓库现有的 Android SDK / Gradle 环境用于生成 LocalAPI 资源。首次构建需要联网下载依赖。
+
+```bash
+./gradlew :desktop:run            # 开发运行
+./gradlew :desktop:test           # 离线单元测试
+./gradlew :desktop:audioSmoke     # 需要可用的音频输出设备
+./desktop/package.sh              # 完整构建并生成免安装镜像
+./desktop/package.sh --skip-build # 复用已有的 installDist 与 LocalAPI assets
+```
+
+`./desktop/package.sh` 生成 `desktop/build/linux-x64/Nocturn`，运行其中的 `bin/Nocturn`。镜像自带 JDK 运行时：`lib/app` 保存应用 jar，`lib/runtime` 为内置 Java 运行时；`app/node` 包含 LocalAPI 资源、Linux x64 Node 二进制和 `NODE-LICENSE.txt`，`app/skiko` 包含从 Skiko 运行时 jar 提取的 `libskiko-linux-x64.so`。镜像根目录附带 `Nocturn.desktop` 与 `Nocturn.png`；`.desktop` 中的 `Exec` / `Icon` 是生成时的绝对路径，移动镜像后需要修改。再次打包时旧目录会重命名为 `Nocturn-<时间戳>`。
+
+Linux 运行时依赖系统已有的 GTK 3、X11（Wayland 下通过 XWayland）、OpenGL 与 GStreamer 1.0 音频组件；JavaFX Media 在 Linux 上只走 ALSA 输出，使用前需确保 ALSA 的 `default` 设备指向可用的声音服务（例如 PipeWire 的 ALSA 插件或 PulseAudio 的 ALSA 插件）。若播放时提示 `Could not open audio device for playback`，可先用 `-Djfxmedia.loglevel=debug` 查看日志；常见修复是安装 `pipewire-alsa` / `pulseaudio-alsa`，或在 `~/.asoundrc` 中把 `pcm.!default` 与 `ctl.!default` 设为 `pipewire`（或 `pulse`）。
+
+JavaFX 21 的 Linux Media 后端只识别 FFmpeg `libavcodec` 54–60（MP3 / M4A 解码依赖其随附的 avplugin）。当宿主系统只有更新的 FFmpeg（例如 Arch 的 9.x 提供 `libavcodec.so.63`）时，`desktop/linux/prepare-media-libs.sh` 会自动下载 Arch 官方 `ffmpeg4.4` 与 `libmfx` 包中的兼容运行库到构建目录；`package.sh` 把它们放入镜像 `app/media-libs`，并由 `bin/Nocturn` 包装脚本注入 `LD_LIBRARY_PATH`。Gradle 的 `:desktop:run` 与 `:desktop:audioSmoke` 也会自动执行该准备任务并设置环境。需要自行管理媒体库时可设置 `NOCTURN_SKIP_MEDIA_LIBS=1` 跳过。
+
+Linux 用户数据位于 `$XDG_DATA_HOME/nocturn`（默认 `~/.local/share/nocturn`），`NOCTURN_LIBRARY_DIR` 仍可覆盖音乐库目录。登录会话以 AES-256-GCM 加密保存在 `session.enc`，随附的 `session.enc.key` 为仅当前用户可读的 32 字节密钥；Windows 端继续使用 DPAPI（`session.dpapi`）。两端都不会把明文凭据写入库文件或备份。
+
+Linux 界面按 `Xft.dpi` 检测系统缩放比例（也可用 `GDK_SCALE` 或 `NOCTURN_UI_SCALE` 覆盖，`NOCTURN_UI_SCALE=1` 可强制 1×），同时缩放窗口与 Compose 内容。宽窗口下底部播放条把上一首 / 播放 / 下一首放在进度条左侧，鼠标滚轮在播放条或全屏播放器的音量区每次调节 1%；全屏播放器在任何窗口宽度下居中显示。
+
+Linux 会话总线提供 MPRIS 支持（总线名 `org.mpris.MediaPlayer2.Nocturn`，对象路径 `/org/mpris/MediaPlayer2`）：可查询和设置播放状态、元数据、音量、倍速、循环与随机模式，并支持播放 / 暂停 / 上一首 / 下一首 / Seek / SetPosition 以及 `PropertiesChanged`、`Seeked` 信号；依赖随应用打包的 dbus-java 与原生 Unix socket 传输。可用 `busctl --user introspect org.mpris.MediaPlayer2.Nocturn /org/mpris/MediaPlayer2` 查看。当前 `Stop` 映射为暂停，加载中的曲目无法通过 MPRIS 取消加载。
+
 ## 架构和验证
 
-桌面模块使用 Compose Desktop 和 JavaFX Media，复用 Android 工程的平台无关主题、歌曲行尺寸，以及 `:local-api` 的 JVM 目标。启动时使用现有 `:local-api-android:buildNodeAssets` 任务的服务资源。桌面端独立启动 Node 子进程，服务仅监听 `127.0.0.1` 的随机端口，API 请求使用每次启动新生成的令牌。服务数据位于 `%LOCALAPPDATA%\Nocturn\local-api`。关闭窗口会释放播放器、客户端和服务进程。
+桌面模块使用 Compose Desktop 和 JavaFX Media，复用 Android 工程的平台无关主题、歌曲行尺寸，以及 `:local-api` 的 JVM 目标。构建按宿主系统选择 Compose 的本地图形产物与 JavaFX 的 `win` / `linux` 分类器，同一套源码同时支持 Windows 与 Linux。启动时使用现有 `:local-api-android:buildNodeAssets` 任务的服务资源。桌面端独立启动 Node 子进程，服务仅监听 `127.0.0.1` 的随机端口，API 请求使用每次启动新生成的令牌。服务数据位于 `%LOCALAPPDATA%\Nocturn\local-api`（Linux 为 `$XDG_DATA_HOME/nocturn/local-api`）。关闭窗口会释放播放器、客户端和服务进程。
 
 ```powershell
 .\gradlew.bat :desktop:test :local-api:hostTest

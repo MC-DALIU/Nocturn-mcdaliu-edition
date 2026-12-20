@@ -12,7 +12,7 @@ import javax.sound.sampled.AudioInputStream
 import javax.sound.sampled.AudioSystem
 import javax.swing.SwingUtilities
 
-/** Manual smoke test. Requires a Windows audio output device, but no network or music files. */
+/** Manual smoke test. Requires an audio output device, but no network or music files. */
 fun main() {
     val wav = Files.createTempFile("nocturn-audio-smoke-", ".wav")
     wav.toFile().deleteOnExit()
@@ -32,7 +32,7 @@ fun main() {
             val event = events.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)
                 ?: error("Audio smoke timed out during $step")
             check(!wrongThread.get()) { "Playback callback outside Swing EDT" }
-            check(event != "error") { "Media playback failed during $step. Check the Windows audio device." }
+            check(event != "error") { "Media playback failed during $step. Check the audio output device." }
             if (matches(event)) return event
             check(event is AudioProgress) { "Unexpected event $event during $step" }
         }

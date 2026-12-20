@@ -24,18 +24,20 @@ import kotlinx.serialization.json.jsonPrimitive
 
 internal class ServiceStorageException : IllegalStateException("LocalAPI data directory is not writable.")
 
+private fun defaultNodeDir(): Path =
+    System.getProperty("nocturn.nodeDir")?.let { Path.of(it) }
+        ?: jpackageImageDir()?.resolve("app")?.resolve("node")
+        ?: Path.of("local-api-node", "dist")
+
+private fun defaultFallbackDir(): Path? =
+    jpackageImageDir()?.parent?.resolve("Nocturn-data")?.resolve("local-api")
+
 /** Owns the loopback client and its Node child. A subsequent start can recover from a child exit. */
 internal class DesktopRuntime(
-    private val dataDir: Path = Path.of(
-        System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home"), "Nocturn", "local-api",
-    ),
-    private val nodeDir: Path = System.getProperty("nocturn.nodeDir")?.let { Path.of(it) }
-        ?: System.getProperty("jpackage.app-path")?.let { Path.of(it).resolveSibling("app").resolve("node") }
-        ?: Path.of("local-api-node", "dist"),
+    private val dataDir: Path = nocturnDataRoot().resolve("local-api"),
+    private val nodeDir: Path = defaultNodeDir(),
     private val timeoutMs: Long = 15_000,
-    private val fallbackDir: Path? = System.getProperty("jpackage.app-path")?.let {
-        Path.of(it).parent.resolveSibling("Nocturn-data").resolve("local-api")
-    },
+    private val fallbackDir: Path? = defaultFallbackDir(),
 ) : AutoCloseable {
     private val startup = Mutex()
     private var process: Process? = null
@@ -76,7 +78,7 @@ internal class DesktopRuntime(
         val entry = nodeDir.resolve("main.cjs").toAbsolutePath()
         check(Files.isRegularFile(entry)) { "LocalAPI assets are missing." }
         val node = if (System.getProperty("jpackage.app-path") != null) {
-            nodeDir.resolve("node.exe").toAbsolutePath().toString()
+            nodeDir.resolve(nodeBinaryName()).toAbsolutePath().toString()
         } else {
             "node"
         }

@@ -99,11 +99,12 @@ internal fun NowPlaying(ui: DesktopState, track: Track) {
                     } else null,
                 )
             },
+            modifier = Modifier.fillMaxSize(),
         )
         Box(Modifier.align(Alignment.TopStart)) {
             ActionIcon(Icons.Outlined.KeyboardArrowDown, "收起播放器  Esc", onClick = collapse)
         }
-        if (wide) Row(Modifier.align(Alignment.TopEnd).padding(end = 12.dp),
+        if (wide) Row(Modifier.align(Alignment.TopEnd).padding(end = 12.dp).volumeWheel(player),
             verticalAlignment = Alignment.CenterVertically) { Volume(player, true) }
     }
 }

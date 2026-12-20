@@ -2,6 +2,7 @@ package dev.nocturn.desktop
 
 import dev.nocturn.localapi.client.AccountProfile
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import kotlin.test.*
@@ -11,6 +12,10 @@ class WindowsSessionTest {
 
     @Test
     fun protectedSessionSurvivesRestartAndLogoutRemovesIt() = runBlocking {
+        assumeTrue(
+            "Windows DPAPI session store requires Windows",
+            System.getProperty("os.name").orEmpty().lowercase().contains("win"),
+        )
         val path = temporary.root.toPath().resolve("session.dpapi")
         val example = "synthetic-session-for-offline-test"
         WindowsSessionStore(path).save(example)
