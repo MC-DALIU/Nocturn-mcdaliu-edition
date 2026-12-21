@@ -66,6 +66,8 @@ internal class DesktopPlayer(
     var sleepSeconds by mutableStateOf(0)
         private set
     private var timer: Job? = null
+    private var resumePositionMs = 0L
+    private var pendingSeekMs = 0L
 
     fun setPlaybackSpeed(value: Float) {
         require(value in 0.5f..2f)
@@ -150,6 +152,46 @@ internal class DesktopPlayer(
         if (active && playing) audio.pause()
     }
 
+    /** Snapshot persisted between launches. */
+    fun playbackSnapshot(): PlaybackState = PlaybackState(
+        queue = queue,
+        current = current,
+        positionMs = if (current == null) 0L else progress.positionMs.coerceAtLeast(0L),
+        volume = volume,
+        muted = muted,
+        speed = speed,
+        mode = mode,
+        wasPlaying = playing,
+    )
+
+    /** Restores the last queue, track, volume and position; resumes only if it was playing. */
+    fun restorePlayback(state: PlaybackState) {
+        playback?.cancel()
+        playback = null
+        audio.stop()
+        pendingNext = null
+        active = false
+        loading = false
+        trial = false
+        lyrics = null
+        pendingSeekMs = 0L
+        level = state.volume.coerceIn(0f, 1f)
+        muted = state.muted
+        speed = state.speed.coerceIn(0.5f, 2f)
+        mode = state.mode
+        val restoredQueue = state.queue
+        val restoredTrack = state.current ?: restoredQueue.firstOrNull()
+        queue = restoredQueue
+        current = restoredTrack
+        val duration = restoredTrack?.durationMs?.takeIf { it > 0L } ?: Long.MAX_VALUE
+        resumePositionMs = state.positionMs.coerceIn(0L, duration)
+        progress = AudioProgress(resumePositionMs, restoredTrack?.durationMs ?: 0L, false)
+        audio.setVolume(if (muted) 0f else level)
+        if (restoredTrack != null && state.wasPlaying) {
+            play(restoredTrack, restoredQueue)
+        }
+    }
+
     /** One mouse-wheel notch equals one volume percentage point. */
     fun adjustVolume(steps: Int) {
         setVolume(steppedVolume(if (muted) 0f else volume, steps))
@@ -212,11 +254,19 @@ internal class DesktopPlayer(
     }
 
     fun play(track: Track, tracks: List<Track>) {
+        val startAt = if (track.key == current?.key) {
+            val duration = track.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
+            resumePositionMs.coerceIn(0L, duration)
+        } else {
+            0L
+        }
+        resumePositionMs = 0L
         onPlayRequest()
         playback?.cancel()
         audio.stop()
         active = false
-        progress = AudioProgress(0, track.durationMs, false)
+        pendingSeekMs = startAt
+        progress = AudioProgress(startAt, track.durationMs, false)
         loading = true
         trial = false
         pendingNext = null
@@ -227,6 +277,7 @@ internal class DesktopPlayer(
         fun failed(message: String) {
             loading = false
             active = false
+            pendingSeekMs = 0L
             progress = progress.copy(playing = false)
             notify(message)
         }
@@ -285,9 +336,20 @@ internal class DesktopPlayer(
                     if (it.playing && !active) {
                         active = true
                         onPlayed(track)
+                        if (pendingSeekMs > 0L) {
+                            val target = pendingSeekMs
+                            pendingSeekMs = 0L
+                            audio.seek(target)
+                            loading = false
+                            progress = it.copy(positionMs = target)
+                        } else {
+                            loading = false
+                            progress = it
+                        }
+                    } else {
+                        loading = !active
+                        progress = it
                     }
-                    loading = !active
-                    progress = it
                 },
                 onEnd = {
                     active = false

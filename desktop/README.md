@@ -72,7 +72,15 @@ Linux 用户数据位于 `$XDG_DATA_HOME/nocturn`（默认 `~/.local/share/noctu
 
 Linux 界面按 `Xft.dpi` 检测系统缩放比例（也可用 `GDK_SCALE` 或 `NOCTURN_UI_SCALE` 覆盖，`NOCTURN_UI_SCALE=1` 可强制 1×），同时缩放窗口与 Compose 内容。宽窗口下底部播放条把上一首 / 播放 / 下一首放在进度条左侧，鼠标滚轮在播放条或全屏播放器的音量区每次调节 1%；全屏播放器在任何窗口宽度下居中显示。
 
-Linux 会话总线提供 MPRIS 支持（总线名 `org.mpris.MediaPlayer2.Nocturn`，对象路径 `/org/mpris/MediaPlayer2`）：可查询和设置播放状态、元数据、音量、倍速、循环与随机模式，并支持播放 / 暂停 / 上一首 / 下一首 / Seek / SetPosition 以及 `PropertiesChanged`、`Seeked` 信号；依赖随应用打包的 dbus-java 与原生 Unix socket 传输。可用 `busctl --user introspect org.mpris.MediaPlayer2.Nocturn /org/mpris/MediaPlayer2` 查看。当前 `Stop` 映射为暂停，加载中的曲目无法通过 MPRIS 取消加载。
+播放状态保存在用户数据目录的 `playback.json`：当前歌曲、播放队列、进度、音量、静音、倍速、循环模式和退出时是否正在播放。下次启动会恢复这些状态；上次为播放中时自动从保存位置继续播放，否则恢复为暂停状态，按播放继续。播放中每 5 秒保存一次进度，切歌 / 播放暂停 / 音量或队列变化后也会保存，正常退出时写入最终位置。
+
+音量百分比是感知音量（0–100 均匀控制）：界面值先按 36 dB 对数曲线映射为音频增益（50% 约为 −18 dB，100% 为满幅），再交给 JavaFX/ALSA，避免原先 0–100 线性振幅造成的先陡后缓。底部播放条和全屏播放器音量区会直接显示当前百分比（静音时显示 0%）。
+
+Linux 会话总线提供 MPRIS 支持（总线名 `org.mpris.MediaPlayer2.Nocturn`，对象路径 `/org/mpris/MediaPlayer2`）：可查询和设置播放状态、元数据、音量、倍速、循环与随机模式，并支持播放 / 暂停 / 上一首 / 下一首 / Seek / SetPosition 以及 `PropertiesChanged`、`Seeked` 信号。`CanRaise` 为 true，`Raise` 会恢复并前置主窗口，KDE 媒体控件的“置顶”按钮可正常使用。依赖随应用打包的 dbus-java 与原生 Unix socket 传输。可用 `busctl --user introspect org.mpris.MediaPlayer2.Nocturn /org/mpris/MediaPlayer2` 查看。当前 `Stop` 映射为暂停，加载中的曲目无法通过 MPRIS 取消加载。
+
+Linux 托盘使用原生 StatusNotifierItem（`org.kde.StatusNotifierItem-<pid>-1`）与 DBusMenu（`/MenuBar`），不再依赖 AWT/XEmbed 托盘。左键点击托盘图标恢复主窗口，右键菜单提供当前歌曲、上一首 / 播放暂停 / 下一首、喜欢 / 取消喜欢、显示主窗口与退出。关闭主窗口只会隐藏窗口，音乐与 MPRIS 继续运行；请使用托盘菜单的「退出 Nocturn」真正退出。Windows 端仍使用 Compose/AWT 托盘。
+
+左侧导航和「我的」页面的「我喜欢的音乐」指向当前登录网易云账号的喜欢歌单，曲目顺序与网易云官方「我喜欢的音乐」歌单完全一致；未登录时页面显示「请登录网易云音乐账号后查看」。歌曲的爱心与托盘菜单的喜欢 / 取消喜欢会同步到网易云账号（本地文件仍回退到本机喜欢）。
 
 ## 架构和验证
 

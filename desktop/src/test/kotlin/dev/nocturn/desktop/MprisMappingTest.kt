@@ -315,7 +315,7 @@ class MprisMappingTest {
         assertEquals("Nocturn", MPRIS_ROOT_PROPERTIES.getValue("Identity").value)
         assertEquals("Nocturn", MPRIS_ROOT_PROPERTIES.getValue("DesktopEntry").value)
         assertEquals(false, MPRIS_ROOT_PROPERTIES.getValue("CanQuit").value)
-        assertEquals(false, MPRIS_ROOT_PROPERTIES.getValue("CanRaise").value)
+        assertEquals(true, MPRIS_ROOT_PROPERTIES.getValue("CanRaise").value)
         assertEquals(false, MPRIS_ROOT_PROPERTIES.getValue("HasTrackList").value)
         for (name in listOf("SupportedUriSchemes", "SupportedMimeTypes")) {
             val value = MPRIS_ROOT_PROPERTIES.getValue(name)

@@ -173,6 +173,99 @@ internal class Music(
 
     suspend fun search(query: String, offset: Int = 0) = start().searchSongPage(query, ApiPage(30, offset), cookie)
 
+    private suspend fun likedIds(session: String, uid: Long): List<Long> {
+        val body = start().request(LocalApiEndpoint.LikeList, buildJsonObject {
+            put("uid", uid.toString())
+            put("cookie", session)
+        })
+        body.success()
+        val entries = (body["ids"] as? JsonArray)
+            ?: ((body["data"] as? JsonObject)?.get("ids") as? JsonArray)
+            ?: return emptyList()
+        return entries.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.toLongOrNull() }
+            .filter { it > 0 }
+            .reversed()
+            .distinct()
+    }
+
+    /** Finds the special "liked music" playlist id (specialType=5) in a user playlist response. */
+    internal fun findLikedPlaylistId(body: JsonObject): Long? {
+        val entries = (body["playlist"] as? JsonArray)
+            ?: ((body["data"] as? JsonObject)?.get("playlist") as? JsonArray)
+            ?: return null
+        return entries.firstNotNullOfOrNull { element ->
+            val item = element as? JsonObject ?: return@firstNotNullOfOrNull null
+            val specialType = (item["specialType"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+            val id = (item["id"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+            if (specialType == 5 && id != null && id > 0) id else null
+        }
+    }
+
+    /** NetEase "liked songs" ids for the signed-in account, newest first. */
+    suspend fun likedSongIds(): Set<Long> {
+        val session = cookie ?: error("Not signed in to NetEase Cloud Music")
+        val uid = profile?.id ?: error("Not signed in to NetEase Cloud Music")
+        return likedIds(session, uid).toSet()
+    }
+
+    /** Loads the signed-in account's NetEase "liked songs" playlist in liked order. */
+    suspend fun likedSongs(): List<Track> {
+        val session = cookie ?: error("Not signed in to NetEase Cloud Music")
+        val uid = profile?.id ?: error("Not signed in to NetEase Cloud Music")
+        val api = start()
+        val playlistId = findLikedPlaylistId(
+            api.userPlaylists(uid, page = ApiPage(200, 0), cookie = session),
+        )
+        if (playlistId != null) {
+            // The special playlist's track order is the account's real liked order. The likelist
+            // endpoint returns ids in a different order, so don't sort it locally.
+            val tracks = mutableListOf<Track>()
+            var offset = 0
+            while (offset <= 100_000) {
+                val body = api.request(LocalApiEndpoint.PlaylistTrackAll, buildJsonObject {
+                    put("id", playlistId.toString())
+                    put("limit", 200)
+                    put("offset", offset)
+                    put("cookie", session)
+                })
+                body.success()
+                val songs = (body["songs"] as? JsonArray).orEmpty()
+                if (songs.isEmpty()) break
+                tracks += songs.mapNotNull { element ->
+                    (element as? JsonObject)?.let(Song::fromJson)?.let(Track::online)
+                }
+                if (songs.size < 200) break
+                offset += songs.size
+            }
+            return tracks.distinctBy { it.key }
+        }
+        // Fallback for accounts without the special playlist: build tracks from likelist ids.
+        val ids = likedIds(session, uid)
+        if (ids.isEmpty()) return emptyList()
+        val byId = mutableMapOf<Long, Song>()
+        for (chunk in ids.chunked(200)) {
+            val body = api.request(LocalApiEndpoint.SongDetail, buildJsonObject {
+                put("ids", chunk.joinToString(","))
+                put("cookie", session)
+            })
+            body.success()
+            (body["songs"] as? JsonArray).orEmpty().forEach { element ->
+                val song = (element as? JsonObject)?.let(Song::fromJson) ?: return@forEach
+                byId[song.id] = song
+            }
+        }
+        return ids.mapNotNull { byId[it] }.map { Track.online(it) }
+    }
+
+    /** Likes or unlikes a song on the signed-in NetEase account. */
+    suspend fun setLiked(songId: Long, liked: Boolean): Boolean {
+        require(songId > 0) { "A positive song id is required." }
+        val session = cookie ?: error("Not signed in to NetEase Cloud Music")
+        profile ?: error("Not signed in to NetEase Cloud Music")
+        start().likeSong(songId, liked, session).success()
+        return liked
+    }
+
     suspend fun source(track: Track): AudioSource? {
         track.file?.let { return AudioSource(it.toURI()) }
         return parseSource(start().songUrl(requireNotNull(track.id), cookie = cookie))

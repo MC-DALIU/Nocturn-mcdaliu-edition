@@ -73,7 +73,7 @@ internal val MPRIS_ROOT_PROPERTIES: Map<String, Variant<*>> = linkedMapOf(
     "Identity" to Variant<Any>("Nocturn", "s"),
     "DesktopEntry" to Variant<Any>("Nocturn", "s"),
     "CanQuit" to Variant<Any>(false, "b"),
-    "CanRaise" to Variant<Any>(false, "b"),
+    "CanRaise" to Variant<Any>(true, "b"),
     "HasTrackList" to Variant<Any>(false, "b"),
     "SupportedUriSchemes" to Variant<Any>(emptyArray<String>(), "as"),
     "SupportedMimeTypes" to Variant<Any>(emptyArray<String>(), "as"),
@@ -89,7 +89,7 @@ internal class MprisObject(private val service: MprisService) :
 
     override fun getObjectPath(): String = MPRIS_OBJECT_PATH
 
-    override fun Raise() = Unit
+    override fun Raise() = service.raise()
     override fun Quit() = Unit
 
     override fun Next() = service.next()
@@ -117,7 +117,10 @@ internal class MprisObject(private val service: MprisService) :
  * Owns the session-bus connection and the MPRIS state cache. [publish] runs on the Compose/EDT
  * side; property reads happen on D-Bus threads and only touch [state].
  */
-internal class MprisService(private val player: DesktopPlayer) : AutoCloseable {
+internal class MprisService(
+    private val player: DesktopPlayer,
+    private val onRaise: () -> Unit = {},
+) : AutoCloseable {
     private val lock = Any()
     private var connection: DBusConnection? = null
     private var closed = false
@@ -245,6 +248,9 @@ internal class MprisService(private val player: DesktopPlayer) : AutoCloseable {
 
     /** DesktopPlayer has no stop/cancel API, so Stop pauses; paused audio reports Paused. */
     fun stop() = later { player.pause() }
+
+    /** MPRIS Raise: restore and focus the main window on the Swing EDT. */
+    fun raise() = later(onRaise)
 
     fun seek(offsetUs: Long) {
         if (offsetUs == 0L) return

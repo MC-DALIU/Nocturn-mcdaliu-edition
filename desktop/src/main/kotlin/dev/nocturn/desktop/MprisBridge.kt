@@ -15,9 +15,9 @@ import kotlinx.coroutines.withContext
  * runtime class, or another process owning the bus name all leave the app running untouched.
  */
 @Composable
-internal fun MprisBridge(player: DesktopPlayer) {
+internal fun MprisBridge(player: DesktopPlayer, onRaise: () -> Unit) {
     if (!isLinuxPlatform()) return
-    val service = remember(player) { MprisService(player) }
+    val service = remember(player) { MprisService(player, onRaise) }
     DisposableEffect(service) {
         onDispose { service.close() }
     }

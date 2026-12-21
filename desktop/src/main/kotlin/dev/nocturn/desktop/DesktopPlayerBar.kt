@@ -37,7 +37,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.nocturn.app.ui.theme.NocturnText
 import kotlin.math.roundToInt
@@ -59,7 +61,7 @@ internal fun DesktopPlayerBar(
     ) {
         BoxWithConstraints {
             val wide = maxWidth >= 840.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-            val inlineVolume = maxWidth >= 960.dp
+            val inlineVolume = maxWidth >= 1100.dp
             val inlineTransport = maxWidth >= 960.dp
             val room = maxWidth >= 600.dp
             Column {
@@ -74,7 +76,7 @@ internal fun DesktopPlayerBar(
                         }
                         if (wide && inlineTransport) {
                             Row(
-                                Modifier.weight(1.45f),
+                                Modifier.weight(1.35f),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
@@ -82,18 +84,18 @@ internal fun DesktopPlayerBar(
                                 Timeline(player, Modifier.weight(1f).widthIn(max = 640.dp))
                             }
                         } else if (wide) {
-                            Column(Modifier.weight(1.45f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.weight(1.35f), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Transport(player)
                                 Timeline(player, Modifier.widthIn(max = 640.dp).fillMaxWidth())
                             }
                         } else Transport(player)
                         Row(
-                            modifier = if (wide) Modifier.weight(1f) else Modifier,
+                            modifier = if (wide) Modifier.weight(1.15f) else Modifier,
                             horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (room) ModeMenu(player)
-                            Volume(player, inlineVolume)
+                            Volume(player, inlineVolume, if (inlineVolume) 72.dp else 100.dp)
                             LyricsButton(lyricsOpen, player.current != null, onLyrics)
                             ActionIcon(Icons.AutoMirrored.Outlined.QueueMusic, "播放队列", onClick = onQueue)
                         }
@@ -257,16 +259,26 @@ private fun Timeline(player: DesktopPlayer, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun Volume(player: DesktopPlayer, inline: Boolean) {
+internal fun Volume(player: DesktopPlayer, inline: Boolean, sliderWidth: Dp = 100.dp) {
     val icon = when {
         player.muted -> Icons.AutoMirrored.Outlined.VolumeOff
         player.volume < 0.5f -> Icons.AutoMirrored.Outlined.VolumeDown
         else -> Icons.AutoMirrored.Outlined.VolumeUp
     }
     val label = if (player.muted) "取消静音" else "静音"
+    val percent = volumePercent(player.volume, player.muted)
     if (inline) {
-        ActionIcon(icon, label, onClick = player::toggleMute)
-        VolumeSlider(player, Modifier.width(100.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ActionIcon(icon, label, onClick = player::toggleMute)
+            VolumeSlider(player, Modifier.width(sliderWidth))
+            Text(
+                "$percent%",
+                style = NocturnText.numeric,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.widthIn(min = 34.dp),
+                textAlign = TextAlign.End,
+            )
+        }
     } else {
         var expanded by remember { mutableStateOf(false) }
         Box {
@@ -275,6 +287,13 @@ internal fun Volume(player: DesktopPlayer, inline: Boolean) {
                 Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     ActionIcon(icon, label, onClick = player::toggleMute)
                     VolumeSlider(player, Modifier.width(152.dp))
+                    Text(
+                        "$percent%",
+                        style = NocturnText.numeric,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp).widthIn(min = 34.dp),
+                        textAlign = TextAlign.End,
+                    )
                 }
             }
         }

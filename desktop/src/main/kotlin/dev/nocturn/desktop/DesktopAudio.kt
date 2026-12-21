@@ -87,7 +87,7 @@ internal class DesktopAudio : AutoCloseable {
     }
 
     fun setVolume(volume: Float) {
-        current?.runOnFx { player?.volume = volume.coerceIn(0f, 1f).toDouble() }
+        current?.runOnFx { player?.volume = perceptualVolume(volume).toDouble() }
     }
 
     fun stop() {
@@ -144,7 +144,7 @@ internal class DesktopAudio : AutoCloseable {
             val active = MediaPlayer(media)
             player = active
             active.rate = speed.toDouble()
-            active.volume = volume.coerceIn(0f, 1f).toDouble()
+            active.volume = perceptualVolume(volume).toDouble()
             val failed = Runnable { if (player === active) finish(success = false) }
             media.onError = failed
             active.onError = failed

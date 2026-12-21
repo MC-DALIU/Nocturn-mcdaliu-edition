@@ -170,8 +170,12 @@ internal fun MyLibrary(ui: DesktopState) {
                 }
             }
         }
-        items(listOf(Destination.Liked to data.liked, Destination.Recent to data.recent, Destination.Local to data.local)) {
-            (destination, tracks) ->
+        items(listOf(Destination.Liked, Destination.Recent, Destination.Local)) { destination ->
+            val subtitle = when (destination) {
+                Destination.Liked -> if (profile == null) "网易云音乐 · 登录后查看" else "网易云音乐 · 我喜欢的音乐"
+                Destination.Recent -> "本机 · ${data.recent.size} 首"
+                else -> "本机 · ${data.local.size} 首"
+            }
             Surface(onClick = { ui.navigate(destination) },
                 modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                 color = colors.surfaceContainerLow) {
@@ -181,7 +185,7 @@ internal fun MyLibrary(ui: DesktopState) {
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(destination.label, style = MaterialTheme.typography.titleMedium)
-                        Text("本机 · " + tracks.size + " 首", style = MaterialTheme.typography.bodySmall,
+                        Text(subtitle, style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant)
                     }
                     Icon(Icons.Outlined.ChevronRight, null)

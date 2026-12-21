@@ -44,10 +44,20 @@ internal fun TrackList(ui: DesktopState) {
     val page = when {
         detail != null -> ui.detail
         section == Destination.Search -> ui.results
+        section == Destination.Liked -> ui.liked
         else -> null
     }
     val list = ui.tracks
     val scroll = if (detail != null) ui.detailScroll else ui.lists.getValue(section)
+    if (section == Destination.Liked && ui.music.profile == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("请登录网易云音乐账号后查看", style = MaterialTheme.typography.titleMedium)
+                FilledTonalButton({ ui.login = true }) { Text("扫码登录") }
+            }
+        }
+        return
+    }
     val query = ui.filter.trim()
     val tracks = remember(list, query) {
         if (query.isBlank()) list else list.filter {
@@ -88,7 +98,7 @@ internal fun TrackList(ui: DesktopState) {
             if (tracks.isEmpty()) item {
                 val empty = when {
                     query.isNotEmpty() -> "没有匹配的歌曲"
-                    section == Destination.Liked -> "点击歌曲旁的爱心，将它收藏到这里"
+                    section == Destination.Liked -> "还没有喜欢的歌曲"
                     section == Destination.Recent -> "播放过的歌曲会显示在这里"
                     section == Destination.Local -> "可多选 MP3、WAV、M4A，同名 LRC 歌词会自动载入"
                     section == Destination.Queue -> "播放队列为空"
