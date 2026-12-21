@@ -1,280 +1,100 @@
-# Repository Guidelines & Specification
+# Repository Guidelines
 
-Nocturn is a private, offline-first NetEase Cloud Music ecosystem providing a local Node.js service embedded into an Android runtime, a Kotlin Multiplatform (KMP) client library, and an expressive Android client built with Jetpack Compose, Material Design 3 Expressive, and Navigation 3.
+Nocturn 当前分支是 Linux x86_64 桌面客户端：Compose Desktop 界面、JavaFX Media 播放、Node.js LocalAPI 子进程，以及 Kotlin Multiplatform 客户端库。Android 客户端和 Windows 构建已从本分支移除；上游仓库仍作为只读参考保留在 `upstream` remote。
 
----
+## 1. 模块结构
 
-## 1. Project Structure & Module Organization
+- `desktop/`：桌面应用（`dev.nocturn.desktop`）。
+  - `src/main/kotlin/dev/nocturn/desktop`：播放、运行时、MPRIS、Linux 托盘、会话、播放状态、路径与界面状态。
+  - `src/main/kotlin/dev/nocturn/app`：从原共享 UI 抽出的平台无关源码（模型、主题、`NowPlayingLayout`、`PlayerControls`、`LyricsView`、歌词播放时钟等）及 JVM 平台适配。不要再从 `app/` 引用源码。
+  - `src/test`：Kotlin 单元测试、离屏渲染与音频冒烟测试。
+  - `linux/`：媒体库准备脚本、图标渲染脚本与启动图标矢量。
+- `local-api/`：KMP 客户端，当前只保留 JVM `host` 目标。
+  - `src/commonMain`：HTTP 客户端、端点、操作封装、数据模型与歌词解析。
+  - `src/commonTest`：契约与解析测试。
+- `lyrics-ui/`：固定版本的 Accompanist Lyrics UI（`2.0.0-rc.3`）JVM 引擎与本地补丁。
+- `local-api-node/`：Node.js LocalAPI。
+  - `src/`：端点白名单、Provider 适配与服务入口。
+  - `test/`：`node:test` 离线测试。
+  - `dist/`：构建产物，不提交。
+- `docs/`：桌面架构、歌词引擎与 LocalAPI 合约文档。
 
-- `app/`: Android reference client (`dev.nocturn.app`).
-  - `src/main/kotlin/dev/nocturn/app/data`: `MusicRepository` implementation, NetEase JSON normalization, and encrypted session store (`SessionStore`).
-  - `src/main/kotlin/dev/nocturn/app/playback`: Media3 `MediaSessionService`, ExoPlayer engine, and Lyricon floating lyrics manager.
-  - `src/main/kotlin/dev/nocturn/app/ui`: Jetpack Compose Material 3 Expressive UI layer.
-    - `theme/`: Semantic colors (`NocturnDarkColors`, `NocturnLightColors`), Chinese-optimized typography (`NocturnTypography`, `NocturnText`), shape scale (`NocturnShapes`), and `NocturnTheme`.
-    - `adaptive/`: Window width classes (`Compact`, `Medium`, `Expanded`), `LocalWindowWidthClass`, and responsive layout helpers.
-    - `desktop/`: Expanded/large window layouts (`DesktopScaffold`, `DesktopSidebar`, `DesktopPlayerBar`, `DesktopLyricsPanel`).
-    - `components/`: Shared design components (`GlassBars`, `Blur`, `CoverArt`, `SongRow`, `PlaylistCard`, `HeroCard`, `Backdrop`).
-    - `screens/`: Feature screens (Home, Library, Player, Playlist, Search, Settings).
-    - `state/`: Unidirectional UI state contracts and store holders.
-  - `src/test`: Robolectric + Compose UI tests and host-rendered deterministic screenshots in `app/build/screenshots/`.
-- `desktop/`: Windows x64 / Linux x64 desktop preview (`dev.nocturn.desktop`): Compose Desktop UI, JavaFX Media playback, LocalAPI child-process runtime and self-contained portable packaging. Uses the shared `NowPlayingLayout`, `PlayerControls` and `LyricsView` sources with JVM platform adapters; see `desktop/README.md`.
-- `local-api/`: Kotlin Multiplatform (KMP) client.
-  - `src/commonMain`: HTTP client, endpoints, operations, data models, and lyrics parsers.
-  - `src/androidMain`: Android platform factory.
-  - `src/commonTest`: Multiplatform contract tests and parsing tests.
-  - `host`: JVM target for running test suites.
-- `local-api-android/`: Android lifecycle orchestration for the embedded Node service.
-  - `src/main/kotlin`: Android service lifecycle, local token management, and health checks.
-  - `src/main/cpp`: JNI bridge and CMake build definitions for the embedded Node runtime.
-  - `src/main/res`: Network security configuration enforcing loopback-only traffic.
-  - `src/androidTest`: On-device instrumented tests.
-- `local-api-node/`: Node.js Mobile service wrapper.
-  - `src/`: Allowlisted endpoints, provider adapters (`provider.cjs`, `playlist-tracks.cjs`), and server entrypoints.
-  - `test/`: Node test suites (`node:test`).
-  - `scripts/`: Bundle and live smoke check tools.
-- `scripts/prepare-node-runtime.mjs`: Tooling to download, verify, and unpack the pinned Node.js Mobile runtime for Android.
-- `docs/`: In-depth engineering specifications:
-  - `API_REFERENCE.md`: Implementation comparison and LocalAPI contracts.
-  - `DOCS_REFRESH_2026-11-01.md`: Audit of upstream route additions.
-  - `LYRICS_UI.md`: Fluid lyrics rendering, timing clock synchronization, and performance benchmarks.
-  - `NAVIGATION.md`: Jetpack Navigation 3 recipes, predictive back gestures, and scene lifecycle.
-  - `NODE_RUNTIME.md`: Android Node.js Mobile runtime integration and memory constraints.
+## 2. 工具链
 
----
+- Linux x86_64
+- JDK 21（含 `jpackage`）
+- Node.js 18+ 与 npm
+- python3
+- 运行依赖：GTK 3、X11/XWayland、OpenGL、GStreamer 1.0、可用的 ALSA 默认设备
 
-## 2. Build, Test, and Development Commands
+常用命令（在仓库根目录执行）：
 
-### Toolchain Prerequisites
-- **JDK**: JDK 21
-- **Node.js**: Node 18+ (LTS)
-- **Android SDK**: Compile SDK `37`, Target SDK `36`, Min SDK `28`
-- **NDK**: `28.2.13676358`
-- **CMake**: `3.22.1`
-- **Gradle**: Pin Gradle `9.8.2` with AGP `9.5.0` and Kotlin `2.4.21` (always bump together due to minimum AGP version constraints).
+```bash
+./gradlew :desktop:run
+./gradlew :desktop:test
+./gradlew :desktop:audioSmoke
+./gradlew :desktop:installDist
+./gradlew :desktop:buildNodeAssets
+./gradlew :local-api:hostTest
 
-### Root Gradle Commands (PowerShell)
-```powershell
-# Build debug APK, run host unit tests, and execute Android lint
-.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
-
-# Build KMP and Android local-api libraries
-.\gradlew.bat :local-api:assemble :local-api-android:assembleDebug
-
-# Run KMP host tests and Android static analysis
-.\gradlew.bat :local-api:hostTest :local-api-android:lintDebug
-
-# Run on-device instrumentation tests (requires connected device)
-.\gradlew.bat :local-api-android:connectedDebugAndroidTest
+cd local-api-node
+npm ci
+npm test
 ```
 
-### Local API Node Commands
-From `local-api-node/`:
-```powershell
-npm.cmd ci
-npm.cmd test
-npm.cmd run smoke
-```
-- Tests compile the bundle before testing.
-- `npm.cmd start` requires `NOCTURN_API_TOKEN` and an absolute `NOCTURN_DATA_DIR`.
-- Live smoke checks require `NOCTURN_REFERENCE_API=https://ncmapi.rpixel.online`.
+打包：
 
----
-
-## 3. Coding Style & Naming Conventions
-
-- **Kotlin / C++**: 4-space indentation. PascalCase for class/interface names and file names; camelCase for functions and variables.
-- **JavaScript**: 2-space indentation. Single quotes, semicolons, `.mjs` for ESM modules, and explicit `.cjs` for CommonJS adapters.
-- **Compose**: PascalCase for `@Composable` functions returning `Unit` or emitting UI; camelCase for composables returning values.
-- **Static Analysis**: Android Lint is the authoritative static checker. Zero warnings/errors tolerated in release paths.
-
----
-
-## 4. Material Design 3 (M3) & Expressive UI/UX Architecture
-
-Nocturn adheres strictly to Google Material Design 3 (M3) and Material 3 Expressive design systems. The interface is engineered to **behave like Material 3**, not merely apply arbitrary rounded corners or pastel colors.
-
-### 4.1 System Hierarchy & Design Philosophy
-Treat M3 as a cohesive pipeline:
-**User Goal → Information Architecture → Hierarchy → Adaptive Layout → Semantic Tokens → Components → States & Feedback → Motion → Accessibility → Expressive Restraint**
-
-- Custom components must inherit token, state, motion, and accessibility behavior from the platform theme.
-- Never "Materialize" a screen by merely adding large corner radii, gradients, or Material Symbols.
-- Distinguish primary actions from secondary and destructive actions.
-
-### 4.2 Semantic Theming & Design Tokens (`dev.nocturn.app.ui.theme`)
-
-1. **Color Roles (`Color.kt`)**:
-   - **Dark Palette (`NocturnDarkColors`)**: Night background (`#100D14`), Coral primary (`#FFB4A8`), Lime secondary accent (`#CDF56E`), Sky Cyan tertiary accent (`#7BD8FF`), container hierarchy (`surfaceContainerLowest` through `surfaceContainerHighest`).
-   - **Light Palette (`NocturnLightColors`)**: CoralDeep primary (`#B02D1C`), warm paper surfaces (`#FFF8F4`).
-   - **Dynamic Color (Monet)**: Automatically supported on Android 12+ (API 31+) via `dynamicDarkColorScheme()` / `dynamicLightColorScheme()` when enabled in Settings.
-   - **Rule**: Hardcoded hex color literals in UI screens and composables are strictly prohibited. Always consume semantic tokens from `MaterialTheme.colorScheme` (e.g., `surface`, `onSurface`, `surfaceContainer`, `outlineVariant`, `errorContainer`).
-
-2. **Typography Scale (`Type.kt`)**:
-   - **Chinese / CJK Optimization**:
-     - Uses `CenteredLineHeight` (`LineHeightStyle.Alignment.Center`, `Trim.None`) to ensure vertical optical centering inside chips, buttons, and row items.
-     - Drops Latin-specific positive tracking on body and label styles (as CJK characters have inherent side bearings).
-     - Tightens letter spacing and increases font weight on display and headline styles.
-     - Configures explicit `*Emphasized` variants (`ExtraBold` / `Bold`) for expressive moments.
-   - **Ad-hoc Text Styles (`NocturnText`)**:
-     - `eyebrow`: All-caps bold Latin badges (e.g., "VIP", "Hi-Res").
-     - `chip`: Semi-bold CJK pill labels (e.g., "编辑精选", "12 首歌曲").
-     - `numeric`: Monospaced numbers with tabular figures enabled (`fontFeatureSettings = "tnum"`).
-
-3. **Shape Scale (`NocturnShapes`)**:
-   - Expressive rounded corner scale: `extraSmall` (10dp), `small` (14dp), `medium` (20dp), `large` (28dp), `largeIncreased` (32dp), `extraLarge` (36dp), `extraLargeIncreased` (44dp), `extraExtraLarge` (52dp).
-
-4. **Expressive Theme Setup (`Theme.kt`)**:
-   - Configured via `MaterialExpressiveTheme` with `MotionScheme.expressive()`.
-   - Injects `LocalIsDarkTheme` and ensures proper `LocalContentColor` fallbacks over transparent layered backdrops.
-
-### 4.3 Adaptive Layout & Form Factors (`dev.nocturn.app.ui.adaptive`)
-
-Layouts must design for the **available window width** and **platform form factor**:
-
-| Window Width Class | Breakpoint | Shell Presentation | Layout Architecture |
-|---|---|---|---|
-| **Compact** | `< 600dp` | Bottom `ShortNavigationBar` | Portrait phone layout. Floating/docked `MiniPlayer`, full-screen swipeable `PlayerScreen` sheet overlay. |
-| **Medium** | `600dp .. 839dp` | Left `ClientNavigationRail` | Foldables unfolded, small tablets, landscape phones. Bottom centered floating pill `MiniPlayer` (bounded to `760dp` max width). Content area adapts fluidly. |
-| **Expanded** | `≥ 840dp` | Mobile: Left `ClientNavigationRail`<br>Windows Desktop: Left `DesktopSidebar` | Tablets & large screens use `ClientNavigationRail` with multi-column/two-pane content layouts (`DesktopScaffold` forced disabled on mobile). Windows forces `DesktopScaffold`: Left expandable sidebar, dynamic center view, right collapsible `DesktopLyricsPanel` inspector, full-width docked `DesktopPlayerBar`. |
-
-- **Adaptive Rules**:
-  - Windows platform forces desktop UI (`DesktopScaffold`).
-  - Android and other mobile platforms force disable desktop UI (`DesktopScaffold`), preventing high-resolution tablets from being misjudged as desktop workstations.
-  - Expanded space on tablets must improve productivity and context (e.g., two-pane lyrics & cover in `PlayerScreen`, multi-column song grids in playlists and albums), utilizing touch-friendly mobile/tablet navigation.
-  - Safe insets (`WindowInsets.navigationBars`, `statusBars`) must be respected across all form factors.
-
-### 4.4 Component Selection & Semantics
-
-- **Buttons**:
-  - Primary CTA: `Button` (Filled) using `primary` / `onPrimary`. Maximum one primary button per screen region.
-  - Secondary / Supporting: `FilledTonalButton` or `OutlinedButton`.
-  - Low emphasis / In-row: `TextButton` or `IconButton`.
-- **Navigation Controls**:
-  - Compact: `ShortNavigationBar` + `ShortNavigationBarItem` (M3 Expressive).
-  - Medium: `NavigationRail` + `NavigationRailItem`.
-  - Expanded: `DesktopSidebar` with expandable menu items.
-  - **Prohibited**: Do NOT use `FilterChip` or generic buttons as primary navigation. Tabs (`PrimaryTabRow` / `SecondaryTabRow`) are strictly for switching parallel sub-views within a screen, not top-level navigation.
-- **Lists vs Cards**:
-  - Ordinary items (e.g. tracks in playlist or search results) must use flat `SongRow` items with dividers/padding.
-  - Do NOT wrap every list item inside an elevated `Card`. Cards (`PlaylistCard`, `HeroCard`) are reserved for structured grouping, albums, playlists, and featured daily banners.
-- **Song List Density (`SongListDensity` in `ui/components/SongListDensity.kt`)**:
-  - One rhythm for every full-width track list: playlist, album, artist hot songs, daily picks, recent history, liked songs, downloads and search results. `SongRow` reads its metrics from this object — never re-introduce a per-screen "dense/roomy" flag or inline row dp literals.
-  - Row: `46 dp` cover, `6 dp` vertical padding (`58 dp` row), `12 dp` inner horizontal padding plus the `8 dp` list inset, so every index lines up on the same `20 dp` gutter as heroes and `SectionHeader`.
-  - Leading order: `26 dp` index gutter → `7 dp` gap → cover → `11 dp` gap → text; `2 dp` between title and artist line. The trailing edge carries a single `48 dp` "更多" target. Playlist track lists never render a song duration or an inline like toggle: liking, adding to a playlist, downloading and metadata all live in the shared 更多 sheet (`SongActionsSheet`). `showDuration` is opt-in for the playback queue only, and the downloads page keeps its own management trailing.
-  - Columns: `songListColumns()` is width-driven — one row per line until the list offers `SongListDensity.minColumnWidth` (360 dp) per column (`≥ 744 dp` of list width after the navigation rail), then two, with an `8 dp` gutter between paired rows. A narrow or split window therefore never squeezes two columns in, even if its window class says Expanded. Lists emit rows through `LazyListScope.songListItems` so the rhythm, tags and keys cannot drift per screen.
-- **Sheets & Feedback**:
-  - `PlayerSheetDrag`: Modal draggable sheet for full-screen music player.
-  - `PlayerQueueSheet`: Modal bottom sheet for queue management.
-  - `SnackbarHost`: Non-intrusive transient feedback with recovery actions (e.g., dismiss or retry).
-
-### 4.5 Motion, Fluid Transitions & Real-Time Lyrics Engine
-
-- **Navigation Transitions (`PageTransitions.kt`)**:
-  - Jetpack Navigation 3 standard: push and pop use opposite full-width horizontal slides (mirrored in RTL).
-  - Predictive back gesture: identical pop transform sought continuously through edge swipe, commit, or cancel.
-  - Top-level tab switching: smooth crossfade animation.
-  - Reduced-motion: respect system animation scales; zero-duration instant swaps when animations are disabled.
-- **Accompanist Fluid Lyrics Engine (`docs/LYRICS_UI.md`)**:
-  - Fluid scrolling using 580ms Apple Music fluid curve: `CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)` paired with high-damping spring chains (`stiffness = 200f`, `damping = 28f`, `coupling = 0.15f`).
-  - Monotonic clock: Media3 playback sampling (`elapsedRealtimeNanos`) feeds a single Compose highlight clock.
-  - Negative offset prevention: backward seeking, scrubbing, or repeat immediately bypasses the per-line spring chain to eliminate negative-offset row collisions.
-- **Glassmorphism & Backdrop Blur (`GlassBars.kt`, `Blur.kt`)**:
-  - Android 12+ (API 31+): hardware-accelerated `layerBackdrop` and `RenderEffect` blur (`blurAvailable`).
-  - Android 10/11 fallback: elegant translucent tinted surfaces without blur.
-
-### 4.6 Accessibility & Inclusive Design (WCAG 2.1 AA)
-
-- **Touch Targets**: Minimum `48dp × 48dp` for all touchable controls. Visual icons (e.g. 24dp) must be padded to meet the 48dp boundary.
-- **Contrast Ratios**: Minimum `4.5:1` for body/label text; minimum `3:1` for large headlines and essential graphical boundaries.
-- **Screen Reader Semantics**:
-  - Every `IconButton` and image action must supply an explicit `contentDescription` (localized or meaningful string).
-  - Purely decorative images must pass `contentDescription = null`.
-- **Non-Color State Communication**: Active/selected states must never rely on color alone; use icon changes, badges, container shapes, or bold typography.
-- **Dynamic Font Scaling**: Text must use `sp` units and accommodate large scale factors (up to 200%) without clipping or truncation.
-- **Tactile Feedback**: Haptics are centralized via `LocalHapticsEnabled` and `rememberHaptics()`, respecting user preference.
-
-### 4.7 M3 Expressive Levers & Restraint
-
-- M3 Expressive is applied with intentionality to emotional anchors: the Now Playing player, vinyl/cover rotation, daily recommendation hero cards, and lyrics flow.
-- Dense data surfaces, search inputs, settings lists, and form sheets remain calm, clear, and high-contrast.
-- **Restraint Rule**: *If everything is expressive, nothing is emphasized.*
-
-### 4.8 Self-Audit Checklist for UI & Code Reviews
-
-Before submitting or approving UI changes, score each category `0` (fail), `1` (needs work), or `2` (ready):
-1. **Task Clarity**: Primary goal and action are immediately obvious.
-2. **Information Hierarchy**: Semantic grouping with coherent emphasis.
-3. **Component Semantics**: Controls match their actual M3 behavior (no fake buttons, no chips as nav).
-4. **Token Discipline**: Only semantic tokens used (`colorScheme`, `typography`, `shapes`), zero hardcoded hex colors.
-5. **Adaptive Behavior**: Responsive across Compact (<600dp), Medium (600-839dp), and Expanded (≥840dp).
-6. **States & Feedback**: Default, pressed, focused, disabled, loading, empty, and error recovery states defined.
-7. **Accessibility**: 48dp hit targets, 4.5:1 contrast, `contentDescription`, dynamic text scaling, reduced motion.
-8. **Expressive Restraint**: Expressive flourishes do not distract from readability or usability.
-
-*Any score of `0` in Component Semantics, States & Feedback, or Accessibility blocks PR merge.*
-
----
-
-## 5. API Documentation & Contract Updates
-
-Use the deployed Docs (`https://ncmapi.rpixel.online/docs/`) and `home.md`, together with installed provider source. Read `docs/API_REFERENCE.md` and `docs/DOCS_REFRESH_2026-11-01.md` before extending LocalAPI.
-- Preserve previous Docs snapshots before refreshing; record fetch time, content hash, and service version under ignored `build/reference/`.
-- Verify npm modules independently: matching `/inner/version` does not guarantee matching modules. Pin exact reviewed commits or releases.
-- Add routes simultaneously across Node's `src/endpoints.mjs`, `src/provider.cjs`, Kotlin's `LocalApiEndpoint`, operations, contract tests, and documentation.
-- Preserve parameter allowlists, bounded batches, and string transport for 64-bit IDs.
-- Music playlist edits MUST use `playlist-tracks.cjs`. Preserve its single submission, flat business result, and code 512 without retry.
-
----
-
-## 6. Testing Guidelines
-
-- **Frameworks**: `kotlin.test`, Ktor `MockEngine`, coroutine `runTest`, Node `node:test`, AndroidJUnit4, and Robolectric + Compose UI tests.
-- **Naming**: Kotlin suites `*Test.kt`, Node suites `*.test.mjs`, test methods named after observable behavior.
-- **UI Screen Testing**: Compose tests render every screen with deterministic `PreviewData`. Host screenshots are saved to `app/build/screenshots/` (host renders, not device screenshots).
-- **Determinism**: Offline suites must remain 100% deterministic. Smoke checks add timestamps to prevent upstream cache poisoning. Direct module calls bypass upstream caching.
-
----
-
-## 7. Commit & Pull Request Guidelines
-
-- Use concise imperative subjects, optionally scoped: e.g., `feat(ui): add desktop lyrics panel`, `fix(api): preserve unlike semantics`.
-- PR descriptions must explain behavioral changes, link issues, detail validation steps, and update affected documentation.
-
-### 7.1 Android Release Workflow
-
-Publish each completed fix or feature by pushing it to `main` after validation:
-
-- **Fix**: Keep `app/version.properties` as-is. GitHub Actions publishes the commit with the next `+fixN` suffix for the current base version, such as `v0.1.122+fix1`.
-- **Feature**: Run `.\build.bat bump` once to increment the patch version and `versionCode` in `app/version.properties` (for example, `0.1.122` → `0.1.123`). Commit the version change and release notes with the feature before publishing.
-
-Configure the same release keystore locally and in GitHub Actions to support in-place updates. Put the following settings in the ignored root `keystore.properties` or set them as environment variables. On Windows, use forward slashes in the keystore path.
-
-```properties
-NOCTURN_RELEASE_STORE_FILE=C:/path/to/nocturn-release.jks
-NOCTURN_RELEASE_STORE_PASSWORD=<keystore password>
-NOCTURN_RELEASE_KEY_ALIAS=<private key alias>
-NOCTURN_RELEASE_KEY_PASSWORD=<private key password>
+```bash
+./desktop/package.sh
+./desktop/package.sh --skip-build
 ```
 
-Add `NOCTURN_RELEASE_KEYSTORE_BASE64`, `NOCTURN_RELEASE_STORE_PASSWORD`, `NOCTURN_RELEASE_KEY_ALIAS`, and `NOCTURN_RELEASE_KEY_PASSWORD` as GitHub Actions repository secrets. On Windows, send the keystore directly to GitHub CLI without printing the encoded content.
+Gradle 的 `:desktop:run`、`:desktop:test` 依赖 `:desktop:buildNodeAssets`。`local-api-node` 构建输出固定为 `local-api-node/dist`，桌面端通过 `nocturn.nodeDir` 系统属性定位；不要再引入 Android 资产目录或移动运行时下载脚本。
 
-```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:/path/to/nocturn-release.jks')) | gh secret set NOCTURN_RELEASE_KEYSTORE_BASE64
-```
+## 3. 平台与代码风格
 
-Before publishing, verify the APK's signing certificate with `apksigner verify --print-certs` and compare its SHA-256 digest to the intended signing key.
+- 只支持 Linux x86_64；JavaFX 使用 `linux` 分类器，Compose 使用 `desktop-jvm-linux-x64`。
+- 不新增 Windows/Android 条件分支、DPAPI、AWT 托盘或移动端构建逻辑。
+- 桌面 JVM 默认限制为 `-Xms32m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`（`package.sh` 同步），默认使用 Skia 软件渲染与 JavaFX 软件管线（可用 `SKIKO_RENDER_API=OPENGL` 覆盖）；Coil 内存缓存上限 64 MiB，Node 子进程使用 `--optimize-for-size --max-old-space-size=256`。调整这些参数后重新运行测试并测量常驻内存。
+- Kotlin：4 空格缩进；类/接口 PascalCase，函数/变量 camelCase，Compose `@Composable` 函数 PascalCase。
+- JavaScript：2 空格缩进、单引号、分号、ESM `.mjs` 与 CommonJS `.cjs` 后缀。
+- 注释解释不明显的约束与原因，不写与代码重复的说明。
 
-1. Run `.\build.bat` for Debug APKs or `.\build.bat release` for signed Release APKs. Both use the checked-in version by default. To prepare a new release version, run `.\build.bat bump`. This increments `versionCode` and the `versionName` patch number once in `app/version.properties` without building APKs.
-2. Write user-facing update notes in `docs/releases/v<versionName>.md`, such as `docs/releases/v0.1.122.md`. Summarize notable features, fixes, and any applicable upgrade steps. Commit the notes and `app/version.properties` together so CI reads both from the same revision.
-3. Merge the release commit into `main` or run **Build & Release** manually on the intended revision. CI publishes a new base version under `v<versionName>`. Further commits with the same base version get SemVer build metadata `+fix1`, `+fix2`, and so on in the tag and APK version name. A rerun for the same commit reuses its tag. The existing tags and Android `versionCode` stay unchanged. For a fix release, name the notes file after its tag, for example `docs/releases/v0.1.122+fix1.md`. CI includes the matching Markdown file alongside the generated notes. Docs-only changes require a manual run to publish.
-4. After a successful release from `main`, the cleanup job removes the published notes file from `main` if it still matches the published revision. Verify that the GitHub Release shows the expected tag, APKs, and written update notes.
+## 4. UI 与交互
 
----
+- 沿用 Material 3 Expressive 语义令牌：颜色从 `MaterialTheme.colorScheme` 获取，字体与圆角使用主题 token；不在界面中硬编码颜色。
+- 共享播放器布局位于 `desktop/src/main/kotlin/dev/nocturn/app/ui/screens/player/`；平台适配放在 `desktop/src/main/kotlin/dev/nocturn/desktop/`，不要把平台代码写回共享 composable。
+- 歌曲列表密度由 `SongListDensity.kt` 统一控制，列表行通过共享布局组件渲染，避免各页面自定义行高。
+- 底部播放条、全屏播放器和侧栏歌词共用同一套播放状态；宽屏布局调整时同时检查窄窗、宽窗与全屏。
+- 关闭主窗口只隐藏窗口，进程、播放、MPRIS 与托盘保持运行；真正退出使用托盘菜单或应用退出流程。
+- 交互控件保持 48dp 点击区域、明确 `contentDescription` 与足够的文本对比度。
+- 修改共享 UI 后运行 `:desktop:test`；需要目视检查时保留 `desktop/build/screenshots` 中的离屏截图。
 
-## 8. Security & Runtime Constraints
+## 5. 播放、歌词与 Linux 集成
 
-- Enforce loopback-only binding (`127.0.0.1`), bearer token authentication, parameter allowlists, and credential redaction.
-- Align Kotlin and Node route contracts strictly.
-- Never commit user credentials, generated bundles, native binaries, or cache artifacts.
-- Embedded Node runtime starts once per Android process and supports 4 KB memory pages only.
-- Do not claim on-device hardware validation without actual execution.
+- 音频播放走 JavaFX Media，`DesktopAudio.kt` 负责增益；UI 音量使用 `DesktopVolume.kt` 的感知曲线。
+- 歌词使用 `lyrics-ui` 的共源引擎与 `DesktopLyricsPlatform` 的 JVM 时钟适配；播放采样、拖动和跳转不得破坏单调时钟或反向跳转旁路。
+- 会话由 `LinuxSessionStore` 加密到 `session.enc`，路径与权限要求见该类注释；不要在日志或异常中输出明文会话或 Cookie。
+- MPRIS 总线为 `org.mpris.MediaPlayer2.Nocturn`；托盘通过 StatusNotifierItem + DBusMenu。无 session bus 或 D-Bus 名被占用时应用仍需正常运行。
+- 兼容 FFmpeg 库由 `desktop/linux/prepare-media-libs.sh` 准备；打包脚本负责注入 `LD_LIBRARY_PATH`。
+
+## 6. LocalAPI 合约
+
+- 保持仅监听 `127.0.0.1`、Bearer Token 鉴权、参数白名单与结果脱敏。
+- 修改端点时同步更新 Node `src/endpoints.mjs`、`src/provider.cjs`、Kotlin `LocalApiEndpoint` 与操作封装、契约测试和文档。
+- 歌单歌曲增删必须使用 `playlist-tracks.cjs`，保持单次提交、扁平业务结果和 code 512 不重试。
+- 不提交账号 Cookie、生成的 bundle、本地数据目录或依赖缓存。
+
+## 7. 测试
+
+- Kotlin 测试使用 `kotlin.test`、Ktor `MockEngine` 与 `kotlinx-coroutines-test`；Node 测试使用 `node:test`。
+- 离线测试必须可重复；`local-api-node` 测试前会构建 bundle。
+- 音频冒烟测试使用合成静音 WAV，需要真实可用的音频输出设备。
+- 新增播放、会话、歌词时钟、MPRIS 或路径逻辑时补对应单元测试；提交前至少运行 `:desktop:test :local-api:hostTest` 与 `local-api-node` 的 `npm test`。
+
+## 8. Git、发布与许可证
+
+- 提交主题使用简洁祈使句，可带 scope，例如 `fix(desktop): restore playback position on startup`。
+- 发布打包由 `desktop/package.sh` 完成；CI 的 Linux 构建流程见 `.github/workflows/release.yml`。
+- 保留原项目 MIT 许可证与作者署名；不要删除 `LICENSE` 或改写版权信息。
+- 保留 `upstream` remote 以便查阅上游；合并上游改动时手动挑选与 Node/LocalAPI/共享逻辑相关的提交，避免直接覆盖本分支删除 Android/Windows 后的目录结构。

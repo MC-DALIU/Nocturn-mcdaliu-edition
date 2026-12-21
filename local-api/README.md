@@ -1,68 +1,46 @@
-# Nocturn LocalAPI Kotlin client
+# Nocturn LocalAPI Kotlin 客户端
 
-`local-api` is a Kotlin Multiplatform module. Android is the product target; the `host`
-JVM target runs the shared HTTP contract tests without a device.
+`local-api` 是 Kotlin Multiplatform 客户端模块，当前只保留 JVM `host` 目标，供桌面端和共享 HTTP 契约测试使用。本地 Node 服务由桌面端 `DesktopRuntime` 启动；本模块只负责已认证的 loopback 请求、类型化操作、分页与数据归一化。
 
-Android usage from a coroutine:
-
-```kotlin
-import dev.nocturn.localapi.client.*
-
-val api = createLocalApi(applicationContext)
-val results = api.searchSongs("夜曲")
-val details = api.songDetail(listOf(123456L))
-val url = api.songUrl(123456L, AudioQuality.Standard, cookie = accountCookie)
-val lyrics = api.lyrics(123456L)
-val urls = api.songUrls(listOf(123456L, 347230L), AudioQuality.Dolby, cookie = accountCookie)
-val songPage = api.searchSongPage("夜曲", ApiPage(30, 0))
-val playlistPage = api.playlistSongPage(24381616L, ApiPage(50, 0), cookie = accountCookie)
-val syncedLyrics = api.songLyrics(1824020871L)
-// Close the client when its owning application/service scope ends.
-api.close()
-```
-
-`createLocalApi` joins the process-wide Android runtime startup and waits for readiness.
-Closing a client releases its HTTP engine; it does not stop the embedded Node process.
-Node must run for the lifetime of the Android process.
-
-The low-level `request(LocalApiEndpoint, JsonObject)` method supports the server's curated
-65-route registry. It returns the provider JSON object unchanged, including QR polling
-states and music-service business errors. HTTP transport errors throw `LocalApiException`
-with a stable code and optional status. Server message text and response bodies are omitted
-from exception messages to avoid exposing credentials. Callers remain responsible for
-interpreting the provider's business `code`, unavailable playback URLs, and account state.
-
-The client only accepts an explicit HTTP loopback address and port, disables redirects,
-and sends the runtime credential in the Authorization header. `/health` is unauthenticated
-and never transmits that credential. Credentials and account Cookies must not be logged.
-Cookies are passed explicitly per request; this layer does not persist them.
-
-`LocalApiClient` takes ownership of its supplied `HttpClient`; `close()` also closes the
-source client and its shared engine. Do not supply an application-wide engine used elsewhere.
-
-Run the shared contract tests with `./gradlew :local-api:hostTest`.
-
-## Typed operations
-
-- `search` supports all documented search types, including combined search 1018, and uses cloudsearch by default. `searchSuggestions` defaults to mobile results. Existing `searchSongs` retains its legacy search behavior.
-- `songUrls` accepts 1–200 positive IDs. IDs are sent as strings so Kotlin Long values cannot lose precision in JavaScript. `AudioQuality` includes all ten values (standard, higher, exhigh, lossless, hires, jyeffect, dolby, vivid, jymaster, sky), with support for the sky-only `immerseType` parameter and `unblock` parameter. Dolby requests automatically append `os=pc` to the cookie if not already specified. The actual URL and quality remain subject to upstream permissions and device support. See the [Docs refresh audit](../docs/DOCS_REFRESH_2026-11-01.md).
-- `playlistSongs` always sends an explicit bounded `ApiPage`. `playlistSongPage` reads the complete trackIds and fetches a selected batch of details, preserves order, and reports `nextOffset`. It does not use the possibly truncated tracks preview.
-- `Song` normalizes legacy artists/album/duration and newer ar/al/dt shapes. `searchSongPage` and `playlistSongPage` throw `MusicServiceException` for upstream business failures.
-- `songLyrics` parses YRC word timing and falls back to LRC; it aligns translations/romanization, skips JSON credits, and distinguishes instrumental tracks from uncollected lyrics. `LyricParser.parseLrc` and `parseYrc` are also available for local text.
-- `pollQrLogin` maps 800/801/802/803 into explicit states, only returns a cookie on successful authorization and redacts it from toString. `restoreSession` validates a saved cookie without re-authenticating. `refreshLogin` must not be used to refresh QR-login cookies.
-- Guest registration, SMS send/verify/login, user account/subcounts, created/collected playlists, recent songs, daily refresh, availability and quality details are available through explicit operations. Nothing sends SMS, rotates sessions, or changes likes automatically.
-- `playlistCategories`, `hotPlaylistCategories`, `highQualityPlaylistTags` and `topPlaylists` expose category discovery with `PlaylistOrder.Hot/New` and bounded offset pages. `highQualityPlaylists` uses the previous page's last `updateTime` as `before`, never an offset.
-- `createPlaylist`, `deletePlaylists`, `updatePlaylistTracks`, `renamePlaylist`, `updatePlaylistDescription` and `updatePlaylistTags` maintain playlists through explicit actions. Pass an empty description or empty tag list to clear those fields. Song edits submit once and preserve business code 512 without automatic retries.
-- `subscribePlaylist`, `subscribeAlbum` and `subscribeArtist` map a Boolean to `t=1/2`; `subscribedAlbums` and `subscribedArtists` return explicit account pages. `artistSongs` supports `ArtistSongOrder.Hot/Time` and pagination beyond the hot-song preview. Writes and private collection pages require a nonblank account cookie.
+桌面端使用示例：
 
 ```kotlin
-val categories = api.playlistCategories()
-val playlists = api.topPlaylists("华语", PlaylistOrder.New, ApiPage(30, 60))
-val qualityPage = api.highQualityPlaylists(before = lastPlaylistUpdateTime)
-val albums = api.subscribedAlbums(accountCookie, ApiPage(25, 0))
-// User actions only; these raw JSON results still require checking the business code.
-val created = api.createPlaylist("夜间精选", privatePlaylist = true, cookie = accountCookie)
-val added = api.updatePlaylistTracks(playlistId, listOf(347230L), PlaylistTrackOperation.Add, accountCookie)
+val runtime = DesktopRuntime()
+try {
+    val api = runtime.start() // 启动本地 Node 子进程并完成 /health 校验
+    val page = api.searchSongPage("夜曲")
+    val lyrics = api.songLyrics(page.songs.first().id)
+    val url = api.songUrl(page.songs.first().id, AudioQuality.Standard, cookie = accountCookie)
+    val status = api.health()
+} finally {
+    runtime.close()
+}
 ```
 
-`QrLoginResult.cookie` and raw login JSON are sensitive. Persist them only in the host application's secure account store. Password login is available through `loginWithPassword`; download management remains outside this iteration.
+`start()` 每次启动都会生成新的随机 token 与本地端口；`DesktopRuntime.close()` 停止本地服务。直接构造 `LocalApiClient` 时，调用方负责传入 bearer token、loopback 地址与 Ktor `HttpClient`。
+
+## 安全与错误约定
+
+- 客户端只接受显式 HTTP loopback 地址与端口，禁用重定向；`/health` 不需要鉴权。
+- HTTP 传输错误抛 `LocalApiException`，包含稳定错误码与可选状态码；不会把服务端响应正文或凭证放入异常信息。
+- 业务 `code`、二维码轮询状态、试听限制与 `url: null` 由调用方判断。
+- Cookie 按请求显式传递，本层不持久化；调用方不得在日志中输出 Cookie 或明文会话。
+- `LocalApiClient` 接管传入的 `HttpClient`，`close()` 同时关闭其 source client 与共享 engine。
+
+## 类型化操作
+
+- `searchSongPage` / `playlistSongPage` 返回类型化分页数据；`playlistSongPage` 通过完整 `trackIds` 选择一页再取详情并恢复顺序。
+- `songUrls` 支持 1–200 个 ID，ID 以字符串传输避免精度丢失；`AudioQuality` 覆盖十档音质，支持 `immerseType` 与 `unblock`。Dolby 请求自动附加 `os=pc` Cookie。
+- `songLyrics` 解析 YRC 逐字时间并回退 LRC，对齐翻译/罗马音，跳过 JSON 元数据，区分纯音乐与未收录歌词。
+- 登录支持二维码、验证码、手机号密码与游客注册；`pollQrLogin` 只在 803 时返回 Cookie，`restoreSession` 只校验已有会话。
+- 歌单写操作通过显式方法提交：`createPlaylist`、`deletePlaylists`、`updatePlaylistTracks`、`renamePlaylist`、`updatePlaylistDescription`、`updatePlaylistTags`；歌曲增删保持单次提交与 code 512 不重试。
+- `subscribePlaylist`、`subscribeAlbum`、`subscribeArtist` 映射 `t=1/2`；写操作与私有收藏列表需要非空账号 Cookie。
+- 修改端点和参数白名单时，同步更新 Node 侧 `local-api-node/src/endpoints.mjs`、`src/provider.cjs`、Kotlin 枚举/操作、契约测试与文档。
+
+## 测试
+
+```bash
+./gradlew :local-api:hostTest
+```
+
+离线测试使用 Ktor `MockEngine` 与固定 JSON，不访问在线账号或曲库。完整端点与参数说明见 [`docs/API_REFERENCE.md`](../docs/API_REFERENCE.md) 和 [`local-api-node/README.md`](../local-api-node/README.md)。

@@ -197,7 +197,7 @@ internal class TrayMenuObject(private val service: LinuxTrayService) : TrayMenuI
 
 /**
  * Native StatusNotifierItem + DBusMenu tray for KDE Plasma/GNOME AppIndicator hosts.
- * The AWT/XEmbed tray remains for Windows; Linux uses D-Bus so clicks and menus work on Wayland.
+ * D-Bus keeps clicks and menus working on Wayland and avoids the AWT/XEmbed tray.
  */
 internal class LinuxTrayService(
     private val onShowWindow: () -> Unit,

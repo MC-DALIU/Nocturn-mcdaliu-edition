@@ -4,13 +4,7 @@ import javax.inject.Inject
 
 plugins {
     kotlin("multiplatform")
-    id("com.android.kotlin.multiplatform.library")
     id("org.jetbrains.kotlin.plugin.compose")
-}
-
-val upstreamLyricsSources by configurations.creating {
-    isCanBeConsumed = false
-    isTransitive = false
 }
 
 val jvmLyricsSources by configurations.creating {
@@ -21,7 +15,6 @@ val jvmLyricsSources by configurations.creating {
 val lyricsUiVersion = "2.0.0-rc.3"
 dependencies {
     jvmLyricsSources("com.mocharealm.accompanist:lyrics-ui-jvm:$lyricsUiVersion:sources@jar")
-    upstreamLyricsSources("com.mocharealm.accompanist:lyrics-ui-android:$lyricsUiVersion:sources@jar")
 }
 
 // Apply Nocturn's caption spacing, colors and press shape to the pinned Apache-2.0 engine.
@@ -33,19 +26,12 @@ abstract class PrepareLyricsSources : DefaultTask() {
     @get:OutputDirectory
     abstract val commonSources: DirectoryProperty
 
-    @get:OutputDirectory
-    abstract val androidSources: DirectoryProperty
-
     @get:Inject abstract val archives: ArchiveOperations
     @get:Inject abstract val files: FileSystemOperations
 
     @TaskAction
     fun prepare() {
         val upstream = archives.zipTree(archive)
-        files.sync {
-            from(upstream) { extractSourceSet("androidMain") }
-            into(androidSources)
-        }
         val captionGap = "5f"
         files.sync {
             from(upstream) { extractSourceSet("commonMain") }
@@ -119,10 +105,8 @@ abstract class PrepareLyricsSources : DefaultTask() {
 }
 
 val prepareLyricsSources by tasks.registering(PrepareLyricsSources::class) {
-    archive.set(layout.file(upstreamLyricsSources.elements.map { it.single().asFile }))
-    // AGP looks for baselineProfiles beside Kotlin source directories.
+    archive.set(layout.file(jvmLyricsSources.elements.map { it.single().asFile }))
     commonSources.set(layout.buildDirectory.dir("generated/lyrics/commonMain/kotlin"))
-    androidSources.set(layout.buildDirectory.dir("generated/lyrics/androidMain/kotlin"))
 }
 
 // Only take platform actuals. Both targets compile the patched common engine above.
@@ -135,11 +119,6 @@ val prepareJvmLyrics by tasks.registering(Sync::class) {
 
 kotlin {
     jvm()
-    android {
-        namespace = "dev.nocturn.lyricsui"
-        compileSdk = 37
-        minSdk = 24
-    }
     sourceSets {
         commonMain {
             kotlin.srcDir(prepareLyricsSources.flatMap { it.commonSources })
@@ -157,9 +136,6 @@ kotlin {
                 implementation("org.jetbrains.compose.material3:material3:1.13.0")
                 implementation("com.ibm.icu:icu4j:78.3")
             }
-        }
-        androidMain {
-            kotlin.srcDir(prepareLyricsSources.flatMap { it.androidSources })
         }
     }
     jvmToolchain(21)

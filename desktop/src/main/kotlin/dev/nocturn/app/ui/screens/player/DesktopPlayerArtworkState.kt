@@ -30,13 +30,12 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image as SkiaImage
 
 /**
- * JVM counterpart of the Android artwork hand-off used by the shared [NowPlayingLayout].
+ * JVM artwork hand-off used by the shared [NowPlayingLayout].
  *
  * The shared player composable keeps the previous cover on screen until the new bitmap is ready,
- * then fades and springs the two presentations. The Android implementation extracts a Material
- * You seed color from the bitmap with `android.graphics`; the desktop preview has its own blurred
- * backdrop and only needs the rendered bitmap, so it decodes the same resolved URL with Skia on an
- * IO dispatcher. Failed or missing covers fall back to the shared generated placeholder.
+ * then fades and springs the two presentations. The desktop preview has its own blurred backdrop
+ * and only needs the rendered bitmap, so it decodes the same resolved URL with Skia on an IO
+ * dispatcher. Failed or missing covers fall back to the shared generated placeholder.
  */
 internal data class PlayerArtworkKey(
     val songId: Long,

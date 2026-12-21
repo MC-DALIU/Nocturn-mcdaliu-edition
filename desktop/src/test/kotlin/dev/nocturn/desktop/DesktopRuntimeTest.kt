@@ -60,7 +60,7 @@ class DesktopRuntimeTest {
             val port = status.jsonObject.getValue("port").jsonPrimitive.int
             runtime.close()
             runtime.close()
-            // Windows may accept an already queued handshake briefly while the socket is closing.
+            // The OS may accept an already queued handshake briefly while the socket is closing.
             withTimeout(5_000) {
                 while (java.net.Socket().use { socket ->
                     runCatching { socket.connect(java.net.InetSocketAddress("127.0.0.1", port), 500) }.isSuccess

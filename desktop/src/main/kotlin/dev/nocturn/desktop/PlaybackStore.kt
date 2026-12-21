@@ -26,7 +26,6 @@ internal data class PlaybackState(
     val muted: Boolean = false,
     val speed: Float = 1f,
     val mode: PlayMode = PlayMode.Order,
-    val wasPlaying: Boolean = false,
 )
 
 /** State changes that should trigger an immediate save; position is saved periodically. */
@@ -126,7 +125,6 @@ private fun PlaybackState.encode(): String = buildJsonObject {
     put("muted", muted)
     put("speed", speed.coerceIn(0.5f, 2f))
     put("mode", mode.name)
-    put("wasPlaying", wasPlaying)
 }.toString()
 
 private fun decodePlaybackState(text: String): PlaybackState? = runCatching {
@@ -138,6 +136,5 @@ private fun decodePlaybackState(text: String): PlaybackState? = runCatching {
     val muted = (data["muted"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() ?: false
     val speed = (data["speed"] as? JsonPrimitive)?.contentOrNull?.toFloatOrNull()?.coerceIn(0.5f, 2f) ?: 1f
     val mode = data.string("mode")?.let { name -> PlayMode.entries.firstOrNull { it.name == name } } ?: PlayMode.Order
-    val wasPlaying = (data["wasPlaying"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() ?: false
-    PlaybackState(queue, current, positionMs, volume, muted, speed, mode, wasPlaying)
+    PlaybackState(queue, current, positionMs, volume, muted, speed, mode)
 }.getOrNull()

@@ -15,11 +15,9 @@ internal fun parseUiScale(raw: String?): Float? =
     raw?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() && it in 1f..4f }
 
 internal fun detectDesktopUiScale(
-    osName: String = System.getProperty("os.name").orEmpty(),
     env: Map<String, String> = System.getenv(),
     xrdbQuery: () -> String? = ::queryXftDpi,
 ): Float {
-    if (isWindowsPlatform(osName)) return 1f
     parseUiScale(env["NOCTURN_UI_SCALE"])?.let { return it }
     parseUiScale(env["GDK_SCALE"])?.takeIf { it > 1f }?.let { return it }
     xrdbQuery()?.let(::xftDpiScale)?.let { return it.coerceIn(1f, 4f) }

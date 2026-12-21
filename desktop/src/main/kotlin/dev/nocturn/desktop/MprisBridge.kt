@@ -11,12 +11,11 @@ import kotlinx.coroutines.withContext
 /**
  * Publishes the desktop player on the Linux session bus as org.mpris.MediaPlayer2.Nocturn.
  *
- * This is a no-op on non-Linux hosts. On Linux a missing session bus, a missing optional dbus-java
- * runtime class, or another process owning the bus name all leave the app running untouched.
+ * A missing session bus, a missing optional dbus-java runtime class, or another process owning
+ * the bus name all leave the app running untouched.
  */
 @Composable
 internal fun MprisBridge(player: DesktopPlayer, onRaise: () -> Unit) {
-    if (!isLinuxPlatform()) return
     val service = remember(player) { MprisService(player, onRaise) }
     DisposableEffect(service) {
         onDispose { service.close() }

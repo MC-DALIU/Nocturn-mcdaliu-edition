@@ -29,7 +29,7 @@
 
 游客接口为 `/register/anonimous`（上游路径使用此拼写），可获取游客 Cookie。手机号登录使用 `/captcha/sent/v1`（新版，默认发送验证码路径）、`/captcha/sent`（旧版兼容）、`/captcha/verify`、`/login/cellphone`；`login/cellphone` 的 `captcha` 与 `password` 必须二选一，发送短信需要由用户操作触发。
 
-已封装二维码三接口、登录状态和退出，以及游客登录、刷新、短信验证码发送／验证／登录、手机号密码登录、`/user/account`、`/user/subcount`。短信方式需要显式调用。Android 默认 HTTP 引擎禁用连接失败自动重试，避免重复提交登录、短信和收藏操作。
+已封装二维码三接口、登录状态和退出，以及游客登录、刷新、短信验证码发送／验证／登录、手机号密码登录、`/user/account`、`/user/subcount`。短信方式需要显式调用。桌面端 OkHttp 引擎禁用连接失败自动重试，避免重复提交登录、短信和收藏操作。
 
 `pollQrLogin` 返回类型化扫码状态，只有 803 才接受 Cookie，toString 会脱敏。`restoreSession` 验证已有 Cookie，不重新登录或自动刷新；安全持久化凭证由宿主应用负责。
 
@@ -50,7 +50,7 @@
 
 最新文档列出十档音质：`standard`、`higher`、`exhigh`、`lossless`、`hires`、`jyeffect`（高清臻音）、`dolby`（杜比全景声）、`vivid`（臻音全景声）、`jymaster`（超清母带）、`sky`（沉浸环绕声）。文档还新增仅对 `level=sky` 生效的 `immerseType=c512/ste2/aac2/c51/ste/aac`，默认 `c51`，以及 `unblock` 歌曲解锁支持。Dolby 涉及设备能力和 Cookie 中的 `os=pc`，LocalAPI 适配层在 `level=dolby` 时自动注入；`vivid` 音质由上游模块配置为 `os=android, appver=9.5.61`。
 
-当前全栈（Node 适配层、Kotlin KMP 客户端、Android UI 与设置）已完整支持全部十档音质、`immerseType` 偏好与 `unblock` 歌曲解锁控制。各端参数白名单与离线/在线测试均已严格校验。
+Node 适配层与 Kotlin KMP 客户端已完整支持全部十档音质、`immerseType` 偏好与 `unblock` 歌曲解锁控制，参数白名单与离线/在线测试均已校验。桌面端界面实际提供的音质选项以 `desktop` 中播放器与设置代码为准。
 
 搜索类型白名单已加入综合搜索 `1018`。共享 `Song` 模型统一 `artists/album/duration` 与 `ar/al/dt` 等字段，`searchSongPage` 返回类型化分页数据。原有 `searchSongs` 保留旧 search 调用行为。
 
@@ -61,12 +61,12 @@
 - `/toplist` 获取榜单，榜单内容复用歌单详情；文档已废弃旧 `/top/list` 方案。当前实现方向一致。
 - `/recommend/resource`、`/recommend/songs` 与私人 FM 需要登录；未登录的发现页应优先使用 `/personalized`、榜单等公开内容。本地白名单已把 `/recommend/resource` 的 `cookie` 标为必填；宿主在已登录时用它填充首页“为你推荐”歌单（账号相关的每日推荐歌单），仅当失败或结果为空时才回退到公开的 `/personalized`，回退请求同样携带 Cookie。
 - 推荐新音乐 `/personalized/newsong` 已封装为 `personalizedNewSongs`：文档只列可选 `limit`（默认 10，不支持 `offset`），本地白名单同样只开放 `limit`（1–200）与可选 `cookie`，上游模块固定 `type=recommend`、`areaId=0`。未登录可用，携带 Cookie 时按账号偏好推荐。响应为 `result[]`，每项外层带 `picUrl` 封面，歌曲字段在嵌套的旧版 `song`（`artists/album/duration`）中。宿主应用以此填充首页“根据你喜爱的歌曲推荐”网格，结果为空或失败时回退到榜单热歌；Cookie 会随请求传入上游模块，Node 契约测试已覆盖。
-- 首页“编辑精选”横幅已移除：Android banner 的跳转目标（网页/活动/MV）在当前宿主内不可达，接口仍保留在白名单中但不再被首页调用。
+- 首页“编辑精选”横幅已移除：banner 的跳转目标（网页/活动/MV）在当前桌面宿主内不可达，接口仍保留在白名单中但不再被首页调用。
 - `/recommend/songs` 已支持布尔 `afresh`；`dailySongs` 默认 false。
 - `/like` 的 `like` 已改为可选并遵循默认 true；新版 `/song/like` 已支持 `id/uid/like`。适配层修复了上游把 JSON false 误当作喜欢的问题：只将 like 转换成上游比较所需的字符串，不影响其他布尔参数。
 - `/user/playlist/create`、`/user/playlist/collect` 已封装；`userPlaylists` 可选择 All／Created／Collected，显式分页。
 - 云端最近播放 `/record/recent/song` 已封装；它与宿主应用的本地播放历史是两个来源。
-- 另外补齐 `/homepage/block/page`、Android banner、`/toplist/detail` 和 `/artist/detail`，供首页和详情页接入。
+- 另外补齐 `/homepage/block/page`、banner、`/toplist/detail` 和 `/artist/detail`，供首页和详情页接入。
 - 原始私人 FM 路径为 `/personal_fm`；Nocturn 自定义本地路径为 `/api/personal/fm`。本地鉴权封装具有自己的路径契约，不能直接替换 base URL 连接远程 API Enhanced。
 
 ### 上轮补齐
@@ -130,8 +130,7 @@
 - 本次 Docs 重抓：正文哈希二次核对一致，逐项对比 42 个新文档路径、11 个变化章节及安装模块，完成 9 项只读线上观察；详细结果见重抓记录。
 - 上轮功能扩展验证：Node 24.19.0 的 35 项离线测试、Kotlin 的 40 项共享客户端测试通过，覆盖分页方式、参数白名单、文本清除、收藏操作、批量大 ID、512 单次提交及 Kotlin／Node 路由一致性。
 - 上轮公开 smoke 的 18 类接口、19 个检查场景（精品歌单额外检查下一页游标）共 38 项本地／参考检查通过；当时参考服务为 4.36.2。分类歌单 `order=new` 可返回合法空页，按列表、总数及 `more` 核对。
-- 上轮 `:local-api:assemble`、`:app:compileDebugKotlin`、`:local-api-android:lintDebug` 通过；新增接口未做设备验证。
-- 官方 Node.js Mobile 18.20.4 运行库仅支持 4 KB 页设备；已有设备验证记录见 `NODE_RUNTIME.md`，本轮 LocalAPI 扩展的设备状态单独记录。
+- 当前分支已移除 Android 与 Node.js Mobile 运行时；Linux 桌面端通过独立 Node 18+ 子进程运行 LocalAPI。最近一次验证以 `./gradlew :desktop:test :local-api:hostTest`、`cd local-api-node && npm test` 与 `./desktop/package.sh` 的结果为准。
 - 短信、真实账号登录、收藏与凭证恢复目前仅做隔离测试，真实账号集成验证需由宿主应用完成。
 
 下载管理不新增 LocalAPI 路由：客户端复用 `/song/url/v1` 的鉴权流地址，将音频写入应用私有 `files/downloads/` 目录并用原子 JSON 索引持久化，离线播放时以 `file:` URI 直接交给 Media3（不经流地址续签）。其余非首版接口仍不在当前实现范围内。

@@ -47,15 +47,6 @@ class MprisMappingTest {
     ) = Track(title, artist, durationMs, cover, id, file, album)
 
     @Test
-    fun `platform gate only accepts Linux`() {
-        assertTrue(isLinuxPlatform("Linux"))
-        assertTrue(isLinuxPlatform("linux"))
-        assertFalse(isLinuxPlatform("Windows 11"))
-        assertFalse(isLinuxPlatform("Mac OS X"))
-        assertFalse(isLinuxPlatform(""))
-    }
-
-    @Test
     fun `no current track uses the spec NoTrack path and no other metadata`() {
         val metadata = mprisMetadata(null, durationMs = 5_000L)
         assertEquals(MPRIS_NO_TRACK, metadata.trackId)

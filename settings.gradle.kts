@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Nocturn"
-include(":app", ":local-api", ":local-api-android", ":lyrics-ui", ":desktop")
+include(":local-api", ":lyrics-ui", ":desktop")

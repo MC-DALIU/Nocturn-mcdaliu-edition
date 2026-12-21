@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Render the Android launcher foreground vector as a 256x256 PNG for jpackage.
+"""Render the Nocturn launcher foreground vector as a 256x256 PNG for jpackage.
 
 Usage: render-icon.py <ic_launcher_foreground.xml> <out.svg> <out.png>
 
-Mirrors desktop/package.ps1: a rounded #100D14 tile with the vector paths scaled 4x and
-offset (-81, -91), drawn in coral #FFB4A8. Rendering uses the first available tool:
+Draws a rounded #100D14 tile with the vector paths scaled 4x and offset (-81, -91),
+in coral #FFB4A8. Rendering uses the first available tool:
 rsvg-convert, magick or convert (ImageMagick). Exits non-zero when no renderer exists.
 """
 import shutil
@@ -26,7 +26,7 @@ def attr(element, name):
 def build_svg(source):
     vector = ET.parse(source).getroot()
     if not vector.tag.endswith("vector"):
-        raise ValueError(f"{source}: not an Android <vector> drawable")
+        raise ValueError(f"{source}: not a vector drawable")
     paths = []
     for path in vector.findall("path"):
         data = attr(path, "pathData")

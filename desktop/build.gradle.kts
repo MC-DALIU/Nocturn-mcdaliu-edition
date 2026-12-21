@@ -4,76 +4,72 @@ plugins {
     application
 }
 
-val hostOs = System.getProperty("os.name").lowercase()
-val isWindowsHost = hostOs.startsWith("windows")
-val isLinuxHost = hostOs.startsWith("linux")
+val isLinuxHost = System.getProperty("os.name").lowercase().startsWith("linux")
+check(isLinuxHost) { "Nocturn desktop builds on Linux x86_64 only." }
 
 kotlin {
     jvmToolchain(21)
-    // Compile the same Now Playing composables on both targets. Platform adapters live in desktop.
-    sourceSets.main {
-        kotlin.srcDir(rootProject.file("app/src/main/kotlin"))
-        kotlin.include(
-            "dev/nocturn/desktop/**",
-            "dev/nocturn/app/data/model/Models.kt",
-            "dev/nocturn/app/data/LyricsMapping.kt",
-            "dev/nocturn/app/ui/util/Format.kt",
-            "dev/nocturn/app/ui/screens/player/NowPlayingLayout.kt",
-            "dev/nocturn/app/ui/screens/player/PlayerControls.kt",
-            "dev/nocturn/app/ui/screens/player/LyricsImmersion.kt",
-            "dev/nocturn/app/ui/screens/player/LyricsView.kt",
-            "dev/nocturn/app/ui/screens/player/LyricsPlaybackClock.kt",
-            "dev/nocturn/app/ui/screens/player/AccompanistLyrics.kt",
-            "dev/nocturn/app/ui/screens/player/DesktopLyricsPlatform.kt",
-            "dev/nocturn/app/ui/screens/player/DesktopPlayerArtworkState.kt",
-            "dev/nocturn/app/ui/screens/player/DesktopLyricEdge.kt",
-            "dev/nocturn/app/ui/components/DesktopPlayerComponents.kt",
-            "dev/nocturn/app/ui/theme/Color.kt",
-            "dev/nocturn/app/ui/theme/Type.kt",
-            "dev/nocturn/app/ui/components/SongListDensity.kt",
-        )
-    }
 }
 
 dependencies {
     implementation(project(":local-api"))
-    implementation("net.java.dev.jna:jna-platform:5.17.0")
     implementation(project(":lyrics-ui"))
     implementation("com.mocharealm.accompanist:lyrics-core:0.5.0")
     implementation("io.ktor:ktor-client-okhttp:3.6.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
     implementation("com.github.hypfvieh:dbus-java-core:5.2.2")
     implementation("com.github.hypfvieh:dbus-java-transport-native-unixsocket:5.2.2")
-    val composeTarget = when {
-        isWindowsHost -> "windows-x64"
-        isLinuxHost -> "linux-x64"
-        else -> error("Unsupported desktop host: ${System.getProperty("os.name")}")
-    }
-    val javafxClassifier = if (isWindowsHost) "win" else "linux"
-    implementation("org.jetbrains.compose.desktop:desktop-jvm-$composeTarget:1.13.0")
+    implementation("org.jetbrains.compose.desktop:desktop-jvm-linux-x64:1.13.0")
     implementation("org.jetbrains.compose.material3:material3:1.13.0")
     implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
     for (module in listOf("base", "graphics", "media")) {
-        implementation("org.openjfx:javafx-$module:21.0.12:$javafxClassifier") { isTransitive = false }
+        implementation("org.openjfx:javafx-$module:21.0.12:linux") { isTransitive = false }
     }
     testImplementation(kotlin("test-junit"))
 }
 
 application {
     mainClass.set("dev.nocturn.desktop.MainKt")
+    applicationDefaultJvmArgs = listOf(
+        "-Xms32m",
+        "-Xmx256m",
+        "-XX:ActiveProcessorCount=2",
+        "-XX:+UseSerialGC",
+        "-XX:TieredStopAtLevel=1",
+        "-Dskiko.renderApi=SOFTWARE",
+        "-Dprism.order=sw",
+    )
 }
 
-// Use the same reviewed bundle as Android, without building JNI or installing the mobile runtime.
-val nodeDir = rootProject.file("local-api-android/build/generated/nodeAssets/nocturn-local-api")
+val nodeDir = rootProject.file("local-api-node/dist")
+val installNodeDependencies = tasks.register<Exec>("installNodeDependencies") {
+    workingDir(rootProject.file("local-api-node"))
+    commandLine("npm", "ci", "--no-audit", "--no-fund")
+    inputs.files(rootProject.file("local-api-node/package.json"), rootProject.file("local-api-node/package-lock.json"))
+    outputs.file(rootProject.file("local-api-node/node_modules/.package-lock.json"))
+}
+
+val buildNodeAssets = tasks.register<Exec>("buildNodeAssets") {
+    group = "build"
+    description = "Build the standalone LocalAPI Node bundle."
+    dependsOn(installNodeDependencies)
+    workingDir(rootProject.file("local-api-node"))
+    commandLine("npm", "run", "build")
+    inputs.dir(rootProject.file("local-api-node/src"))
+    inputs.dir(rootProject.file("local-api-node/scripts"))
+    inputs.files(rootProject.file("local-api-node/package.json"), rootProject.file("local-api-node/package-lock.json"))
+    outputs.dir(nodeDir)
+}
+
 tasks.named<JavaExec>("run") {
-    dependsOn(":local-api-android:buildNodeAssets")
+    dependsOn(buildNodeAssets)
     systemProperty("nocturn.nodeDir", nodeDir.absolutePath)
 }
 
 tasks.test {
-    dependsOn(":local-api-android:buildNodeAssets")
+    dependsOn(buildNodeAssets)
     systemProperty("nocturn.nodeDir", nodeDir.absolutePath)
 }
 
@@ -97,7 +93,7 @@ tasks.register<JavaExec>("audioSmoke") {
 
 // JavaFX 21's Linux Media backend only understands FFmpeg libavcodec 54-60. Rolling
 // distributions such as Arch ship a newer soname, so prepare a compatible runtime when needed.
-if (isLinuxHost && System.getenv("NOCTURN_SKIP_MEDIA_LIBS") != "1") {
+if (System.getenv("NOCTURN_SKIP_MEDIA_LIBS") != "1") {
     val linuxMediaLibs = layout.buildDirectory.dir("linux-media-libs")
     val prepareLinuxMediaLibs = tasks.register<Exec>("prepareLinuxMediaLibs") {
         group = "verification"

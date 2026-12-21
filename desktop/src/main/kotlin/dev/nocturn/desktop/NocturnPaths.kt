@@ -1,35 +1,41 @@
 package dev.nocturn.desktop
 
+import java.io.IOException
+import java.nio.file.Files
 import java.nio.file.Path
 
-internal fun isWindowsPlatform(osName: String = System.getProperty("os.name").orEmpty()): Boolean =
-    osName.startsWith("Windows", ignoreCase = true)
-
-internal fun nodeBinaryName(osName: String = System.getProperty("os.name").orEmpty()): String =
-    if (isWindowsPlatform(osName)) "node.exe" else "node"
+internal fun nodeBinaryName(): String = "node"
 
 /**
- * jpackage image root for the running app: Windows keeps `<image>/Nocturn.exe` at the root,
- * while Linux puts the launcher in `<image>/bin/Nocturn`.
+ * jpackage image root for the running app. Linux puts the launcher in `<image>/bin/Nocturn`.
  */
 internal fun jpackageImageDir(
     appPath: String? = System.getProperty("jpackage.app-path"),
-    osName: String = System.getProperty("os.name").orEmpty(),
 ): Path? {
     if (appPath.isNullOrBlank()) return null
     val launcher = Path.of(appPath).toAbsolutePath().parent ?: return null
-    return if (isWindowsPlatform(osName)) launcher else launcher.parent
+    return launcher.parent
 }
 
-/** Per-user data root: %LOCALAPPDATA%\Nocturn on Windows, $XDG_DATA_HOME/nocturn elsewhere. */
+/** Per-user data root: `$XDG_DATA_HOME/nocturn`, defaulting to `~/.local/share/nocturn`. */
 internal fun nocturnDataRoot(
-    osName: String = System.getProperty("os.name").orEmpty(),
     env: Map<String, String> = System.getenv(),
     userHome: String = System.getProperty("user.home").orEmpty(),
-): Path = if (isWindowsPlatform(osName)) {
-    Path.of(env["LOCALAPPDATA"]?.takeIf { it.isNotBlank() } ?: userHome, "Nocturn")
-} else {
+): Path {
     val base = env["XDG_DATA_HOME"]?.takeIf { it.isNotBlank() }
         ?: Path.of(userHome, ".local", "share").toString()
-    Path.of(base, "nocturn")
+    return Path.of(base, "nocturn")
+}
+
+internal fun writableDataDir(primary: Path, fallback: Path): Path {
+    for (dir in listOf(primary, fallback)) {
+        try {
+            Files.createDirectories(dir)
+            Files.delete(Files.createTempFile(dir, ".probe-", ".tmp"))
+            return dir
+        } catch (_: IOException) {
+            // Try the portable-data fallback before giving up.
+        }
+    }
+    throw IOException("No writable Nocturn data directory")
 }

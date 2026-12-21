@@ -1,166 +1,115 @@
-# Nocturn
+# Nocturn Linux 桌面版
 
 <p align="center">
-  <strong>第三方 NCM 客户端，使用 Material 3 Expressive 设计</strong>
+  <strong>第三方网易云音乐 Linux 桌面客户端，使用 Compose Desktop 与 Material 3 Expressive 设计</strong>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Android-API%2024%2B-3DDC84?style=flat&logo=android&logoColor=white" alt="Android API 24+" />
+  <img src="https://img.shields.io/badge/Linux-x86__64-FCC624?style=flat&logo=linux&logoColor=black" alt="Linux x86_64" />
   <img src="https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?style=flat&logo=kotlin&logoColor=white" alt="Kotlin 2.4.21" />
-  <img src="https://img.shields.io/badge/UI-Material%203%20Expressive-4285F4?style=flat&logo=jetpackcompose&logoColor=white" alt="Material 3 Expressive" />
-  <img src="https://img.shields.io/badge/Playback-Media3-FF6F00?style=flat" alt="Media3" />
+  <img src="https://img.shields.io/badge/UI-Compose%20Desktop-4285F4?style=flat" alt="Compose Desktop" />
+  <img src="https://img.shields.io/badge/Playback-JavaFX%20Media-FF6F00?style=flat" alt="JavaFX Media" />
   <img src="https://img.shields.io/badge/Service-LocalAPI-00A86B?style=flat" alt="LocalAPI" />
 </p>
 
-Nocturn 将 Android 客户端、Kotlin Multiplatform API 客户端和 Node.js 本地服务打包进同一个应用。启动后，应用进程内的 LocalAPI 在 `127.0.0.1` 提供服务，界面、播放、账号与数据访问由一套完整的本地架构协同完成。
+Nocturn 是一个仅面向 Linux x86_64 的桌面音乐客户端：Compose Desktop 负责界面，JavaFX Media 负责在线与本地音频播放，独立 Node.js 子进程提供运行在 `127.0.0.1` 的 LocalAPI。界面、播放、账号与数据访问都在本机完成。
 
-**桌面预览版（Windows x64 / Linux x64）**可在仓库根目录运行 `.\gradlew.bat :desktop:run`（Windows）或 `./gradlew :desktop:run`（Linux）；Linux 自包含打包使用 `./desktop/package.sh`。支持新歌推荐、搜索、在线播放、本地音乐、播放队列和同步歌词；Linux 版还支持系统缩放适配与 MPRIS 媒体控制。详见 [桌面使用和打包说明](desktop/README.md)。以下功能介绍和截图以 Android 端为准。
+本仓库是 [XSong1205/Nocturn](https://github.com/XSong1205/Nocturn) 的 Linux 桌面分支，当前分支只维护 Linux 版，不再包含 Android 客户端与 Windows 构建。原项目的 Android 客户端与历史功能可在 [上游仓库](https://github.com/XSong1205/Nocturn) 查看。
 
-> **Android 兼容性**：最低安装版本为 Android 7.0（API 24）。Android 7.0～9 使用基础 Compose 歌词视图，支持 YRC 逐字高亮和 LRC 逐行高亮。Android 10 起使用 Accompanist Lyrics UI。
+## 功能
 
-## 界面
+- **发现与搜索**：新歌推荐、歌单详情、排行榜、歌手与专辑、关键词搜索、播放队列。
+- **在线与本地播放**：网易云账号登录、在线歌曲播放、本地 MP3 / WAV / M4A 文件、同名 UTF-8 `.lrc` 歌词。
+- **账号与喜欢**：二维码登录、账号喜欢歌单（与网易云官方顺序一致）、在线歌曲爱心同步、未登录状态的明确提示。
+- **流体歌词**：YRC 逐字高亮与 LRC 逐行回退、译文与音译开关、点击歌词跳转、手动浏览后恢复跟随。
+- **Linux 桌面集成**：
+  - 原生 StatusNotifierItem + DBusMenu 托盘；关闭主窗口仅隐藏，音乐与托盘继续运行。
+  - MPRIS（`org.mpris.MediaPlayer2.Nocturn`）播放控制、元数据、音量、倍速、循环与随机模式，`Raise` 可恢复并前置窗口。
+  - 按 `Xft.dpi` / `GDK_SCALE` / `NOCTURN_UI_SCALE` 自适应 HiDPI。
+  - JavaFX Media 缺少兼容 FFmpeg 时自动准备内置运行库。
+- **播放状态记忆**：退出时保存当前歌曲、队列、进度、音量、静音、倍速与循环模式；再次启动恢复队列、曲目和进度，但不会自动播放，点击播放后从保存位置继续。
+- **感知音量**：界面 0–100% 采用 36 dB 对数曲线映射，底部播放条与全屏播放器直接显示百分比。
+- **自包含打包**：`desktop/package.sh` 生成包含 Java 运行时、Skiko、Node 与 LocalAPI 资源的 Linux 免安装镜像。
 
-<table>
-  <tr>
-    <td width="33%" align="center" valign="top">
-      <img src="docs/images/readme/home.jpg" width="100%" alt="Nocturn 发现页，包含每日推荐、歌曲推荐和迷你播放器" />
-      <br /><sub>发现</sub>
-    </td>
-    <td width="33%" align="center" valign="top">
-      <img src="docs/images/readme/player.jpg" width="100%" alt="Nocturn 正在播放页，展示专辑封面和播放控制" />
-      <br /><sub>正在播放</sub>
-    </td>
-    <td width="33%" align="center" valign="top">
-      <img src="docs/images/readme/lyrics.jpg" width="100%" alt="Nocturn 流体歌词页，展示逐字歌词和翻译" />
-      <br /><sub>流体歌词</sub>
-    </td>
-  </tr>
-</table>
-
-<p align="center">
-  <img src="docs/images/readme/adaptive.png" width="100%" alt="Nocturn 平板宽屏播放器，左侧显示封面与播放控制，右侧显示歌词" />
-  <br /><sub>平板宽屏布局</sub>
-</p>
-
-## 核心体验
-
-- **完整音乐浏览**：发现、搜索、每日推荐、歌单、排行榜、专辑、歌手、喜欢的音乐与最近播放。歌单类曲目列表只在行尾保留一个「更多」入口，不再显示时长与行内收藏；占位封面统一使用页面背景色与低对比度图标。
-- **歌单按钮组**：播放全部、心动模式与收藏收纳在同一个 Material 3 Expressive `ButtonGroup` 中；心动模式使用专属的星芒爱心图标。
-- **歌曲「更多」菜单**：主页歌曲、歌单 / 专辑 / 歌手 / 搜索 / 喜欢与最近播放列表、播放队列都可在行内打开更多菜单，支持收藏、添加到歌单、离线下载、查看歌曲信息，以及跳转歌手与专辑。
-- **播放器「更多」**：正在播放页可切换音质（含跟随网络设置）、调节 0.5×–2.0× 倍速、设置定时暂停（倒计时或播完当前歌曲），并在支持的设备上提供小米妙播入口。
-- **沉浸式播放**：Media3 后台播放、系统媒体控制、播放队列、多档音质，以及随封面变化的播放器视觉。
-- **离线下载**：下载后的歌曲以本地文件优先播放，可在「我的 → 我的下载」管理、批量播放或删除，断网也能听。
-- **流体歌词**：YRC 逐字高亮、LRC 逐行回退、翻译与罗马音、点句跳转、手动浏览恢复跟随和 Lyricon 词幕同步。
-- **账号与音乐库**：二维码、验证码和手机号登录，会话由 Android Keystore 加密保存。
-- **自适应 Material 3 Expressive**：手机底部导航、平板导航轨、宽屏多栏布局、动态取色、预测性返回和硬件加速模糊。
-- **动态取色引擎**：在「个性化 → 取色引擎」选择 Material 3（2021）或 M3 Expressive（2025）。壁纸与自定义种子色都使用对应的 Material Color Utilities 调色规则，两套引擎分别保存取色风格，默认使用标准（Tonal Spot）。
-- **自包含 LocalAPI**：应用内置 Node.js Mobile 运行时，通过类型化 Kotlin API 调用本地服务，无需单独部署后端。
-
-## 架构
-
-```text
-Android 客户端 (:app)
-Compose · Material 3 Expressive · Navigation 3 · Media3
-                         │
-                         │ 类型化调用
-                         ▼
-Kotlin Multiplatform 客户端 (:local-api)
-Ktor · 数据归一化 · 分页 · YRC/LRC 解析
-                         │
-                         │ Bearer Token / HTTP 127.0.0.1
-                         ▼
-Android 运行时管理 (:local-api-android)
-生命周期 · 健康检查 · JNI Bridge
-                         │
-                         ▼
-Node.js LocalAPI (local-api-node/)
-端点白名单 · Provider 适配 · 资源打包
-                         │
-                         │ HTTPS
-                         ▼
-                  网易云音乐服务
-```
+## 项目结构
 
 | 目录 | 职责 |
 | --- | --- |
-| `app/` | Android 客户端、导航、播放、歌词、账号与自适应 UI。 |
-| `desktop/` | Windows x64 / Linux x64 桌面客户端、JavaFX 播放、LocalAPI 子进程管理和免安装打包。 |
-| `local-api/` | KMP 类型化客户端、数据模型、操作封装与歌词解析。 |
-| `local-api-android/` | 内嵌 Node 运行时的 Android 生命周期、JNI、鉴权与健康检查。 |
-| `local-api-node/` | 独立 npm 工程，负责白名单端点、Provider 适配和 Android 资源 bundle。 |
-| `scripts/` | Node.js Mobile 运行时下载、校验与构建辅助脚本。 |
-| `docs/` | API、导航、歌词、词幕和运行时设计文档。 |
+| `desktop/` | Linux 桌面应用：Compose Desktop 界面、JavaFX 音频、MPRIS、Linux 托盘、打包脚本与平台适配。 |
+| `local-api/` | Kotlin Multiplatform 类型化客户端（当前使用 JVM `host` 目标）、分页、数据归一化与歌词解析。 |
+| `lyrics-ui/` | 固定版本 Accompanist Lyrics UI JVM 引擎与本地补丁。 |
+| `local-api-node/` | 独立 npm 工程：白名单端点、Provider 适配与 `dist/` bundle。 |
+| `docs/` | Linux 桌面、歌词引擎与 LocalAPI 合约文档。 |
 
-## 构建
-
-环境要求：
-
-- JDK 21
-- Node.js 18+
-- Compile SDK 37，Target SDK 36，Min SDK 24
-- NDK `28.2.13676358`
-- CMake `3.22.1`
-
-在仓库根目录运行：
-
-```powershell
-.\build.bat                   # 构建 Debug APK
-.\build.bat release           # 构建签名 Release APK
-.\build.bat all               # 构建 Debug 和 Release APK
-.\build.bat -Install          # 构建 Debug 并安装到已连接的设备
-.\build.bat release -Open     # 构建 Release 并打开产物目录
-.\build.bat bump              # 递增补丁版本和 versionCode，不构建 APK
+```text
+desktop (Compose Desktop / JavaFX Media / MPRIS / 托盘)
+   │ 类型化调用
+   ▼
+local-api (KMP 客户端, JVM host)
+   │ Bearer Token / HTTP 127.0.0.1
+   ▼
+Node.js LocalAPI (local-api-node/dist)
+   │ HTTPS
+   ▼
+网易云音乐服务
 ```
 
-常规构建沿用当前版本号。连接多个设备时，可用 `-Install -Device <序列号>` 指定设备。Release 签名配置见 [Android Release Workflow](AGENTS.md#71-android-release-workflow)。
+## 环境要求
 
-首次构建会自动安装 Node 依赖、生成 LocalAPI bundle，并下载与校验固定版本的 Node.js Mobile 运行时。构建完成后会列出本次 APK 的路径，产物位于 `app/build/outputs/apk/` 下对应的构建类型目录。
+- Linux x86_64
+- JDK 21（含 `jpackage`；可通过 `JAVA_HOME` 指定）
+- Node.js 18+ 与 npm
+- python3
+- 运行依赖：GTK 3、X11 / XWayland、GStreamer 1.0 音频组件；默认使用软件渲染，只有设置 `SKIKO_RENDER_API=OPENGL` 时才需要 OpenGL 图形栈
+- JavaFX Media 在 Linux 上使用 ALSA 输出；需要可用的 ALSA 默认设备（例如 `pipewire-alsa` 或 PulseAudio 的 ALSA 插件，或在 `~/.asoundrc` 中将默认 PCM 指向 `pipewire`）
+- 可选：`rsvg-convert` 或 ImageMagick（用于渲染应用图标）
 
-运行应用测试与 Lint：
+## 构建与运行
 
-```powershell
-.\gradlew.bat :app:testDebugUnitTest :app:lintDebug
+```bash
+./gradlew :desktop:run            # 开发运行；首次会构建 LocalAPI bundle 并准备媒体库
+./gradlew :desktop:test           # 离线测试
+./gradlew :desktop:audioSmoke     # 需要可用音频输出设备
+./gradlew :desktop:installDist    # 生成 installDist 目录
+./desktop/package.sh              # 构建并生成 Linux 免安装镜像
+./desktop/package.sh --skip-build # 复用已有构建与 LocalAPI 产物
 ```
+
+打包产物位于 `desktop/build/linux-x64/Nocturn`，通过 `bin/Nocturn` 启动。镜像自带 Java 运行时、Node 二进制、LocalAPI、Skiko 与兼容媒体库。
+
+首次运行 `:desktop:run` / `:desktop:test` 会自动执行 npm 安装与 `local-api-node` bundle 构建。JavaFX 21 只支持 FFmpeg `libavcodec` 54–60；当宿主只有更新的 FFmpeg 时，`desktop/linux/prepare-media-libs.sh` 会下载兼容的 Arch `ffmpeg4.4` 库到构建目录。设置 `NOCTURN_SKIP_MEDIA_LIBS=1` 可跳过自动准备。
 
 验证 LocalAPI：
 
-```powershell
-.\gradlew.bat :local-api:hostTest :local-api-android:lintDebug
-
-cd local-api-node
-npm.cmd ci
-npm.cmd test
+```bash
+./gradlew :local-api:hostTest
+cd local-api-node && npm ci && npm test
 ```
 
-嵌入式运行时面向 4 KB 内存页设备，产物覆盖 `arm64-v8a`、`armeabi-v7a` 和 `x86_64`。
+## 数据与安全
+
+- 用户数据目录：`$XDG_DATA_HOME/nocturn`，默认 `~/.local/share/nocturn`。
+- 音乐库与播放状态：`library.json`、`playback.json`；设置 `NOCTURN_LIBRARY_DIR` 可覆盖音乐库目录。
+- 登录会话：`session.enc` 使用 AES-256-GCM 加密，密钥保存在同目录 `session.enc.key`，均为仅当前用户可读写（0600），不依赖 keyring 守护进程。
+- LocalAPI 仅监听 `127.0.0.1` 的随机端口，使用每次启动新生成的 Bearer Token；请求体不记录响应日志。
+- 应用不会把明文账号凭据写入音乐库或备份文件；请勿分享数据目录。
 
 ## LocalAPI
 
-Android 端通过挂起函数创建进程级本地服务客户端：
-
-```kotlin
-import dev.nocturn.localapi.client.*
-
-val api = createLocalApi(applicationContext)
-
-try {
-    val page = api.searchSongPage("夜曲")
-    val lyrics = api.songLyrics(page.songs.first().id)
-} finally {
-    api.close()
-}
-```
-
-LocalAPI 使用临时 Bearer Token 保护环回请求；账号会话由应用层显式传递并存储在 Android Keystore 中。完整操作、分页模型和歌词类型见 [`local-api/README.md`](local-api/README.md)。
+`local-api-node/` 生成单文件 bundle `dist/main.cjs` 与上游数据文件。桌面端 `DesktopRuntime` 将其作为子进程启动，并通过 `local-api` 的 JVM 客户端访问。接口、参数白名单与响应契约见 [`docs/API_REFERENCE.md`](docs/API_REFERENCE.md) 与 [`local-api-node/README.md`](local-api-node/README.md)。
 
 ## 工程文档
 
 | 文档 | 内容 |
 | --- | --- |
+| [`docs/LINUX_DESKTOP.md`](docs/LINUX_DESKTOP.md) | Linux 桌面架构、功能与验证记录。 |
+| [`desktop/README.md`](desktop/README.md) | 桌面使用、打包、媒体库与数据位置说明。 |
+| [`docs/LYRICS_UI.md`](docs/LYRICS_UI.md) | 歌词引擎、时钟与渲染说明。 |
 | [`docs/API_REFERENCE.md`](docs/API_REFERENCE.md) | LocalAPI 合约、参数与上游实现对照。 |
-| [`docs/DOCS_REFRESH_2026-11-01.md`](docs/DOCS_REFRESH_2026-11-01.md) | 上游文档刷新与接口差异审计。 |
-| [`docs/LYRICS_UI.md`](docs/LYRICS_UI.md) | 歌词时钟、滚动、渲染与性能验证。 |
-| [`docs/LYRICON.md`](docs/LYRICON.md) | Lyricon Provider 同步模型与验证方式。 |
-| [`docs/NAVIGATION.md`](docs/NAVIGATION.md) | Navigation 3、页面栈与预测性返回。 |
-| [`docs/NODE_RUNTIME.md`](docs/NODE_RUNTIME.md) | Node.js Mobile、JNI、生命周期与设备验证。 |
-| [`local-api-node/README.md`](local-api-node/README.md) | Node 服务构建、启动协议与 HTTP 合约。 |
+| [`docs/DOCS_REFRESH_2026-11-01.md`](docs/DOCS_REFRESH_2026-11-01.md) | 上游 Docs 刷新与接口差异审计。 |
+| [`local-api/README.md`](local-api/README.md) | Kotlin LocalAPI 客户端使用说明。 |
+| [`local-api-node/README.md`](local-api-node/README.md) | Node LocalAPI 构建、启动协议与 HTTP 合约。 |
+
+## 许可证与致谢
+
+本项目沿用上游的 [MIT License](LICENSE)，原作者为 XSong1205。`local-api-node` 使用 `@neteasecloudmusicapienhanced/api` 等第三方依赖，其许可证随 bundle 的 `THIRD_PARTY_NOTICES.txt` 一并分发。本项目与网易云音乐官方无关。

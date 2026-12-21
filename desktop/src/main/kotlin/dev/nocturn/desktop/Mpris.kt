@@ -12,10 +12,6 @@ internal const val MPRIS_TRACK_PREFIX = "/org/mpris/MediaPlayer2/Track"
 internal const val MPRIS_MIN_RATE = 0.5
 internal const val MPRIS_MAX_RATE = 2.0
 
-/** MPRIS is a Linux desktop protocol; Windows and other hosts treat the bridge as absent. */
-internal fun isLinuxPlatform(osName: String = System.getProperty("os.name").orEmpty()): Boolean =
-    osName.contains("Linux", ignoreCase = true)
-
 /**
  * Everything the MPRIS properties need from [DesktopPlayer], sampled as a value so the Compose
  * bridge can observe changes and the D-Bus threads can read a coherent, cached snapshot.

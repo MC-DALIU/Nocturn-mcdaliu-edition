@@ -7,7 +7,6 @@ import { build } from 'esbuild';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const apiRoot = path.join(root, 'node_modules/@neteasecloudmusicapienhanced/api');
 const dist = path.join(root, 'dist');
-const stage = path.resolve(root, '../local-api-android/build/generated/nodeAssets/nocturn-local-api');
 await fs.mkdir(dist, { recursive: true });
 
 // Upstream's ICU-dependent UTF-8 probe and its replacement. The replacement keeps the original
@@ -40,7 +39,7 @@ const result = await build({
   minify: false,
   legalComments: 'eof',
   metafile: true,
-  // The upstream library logs full responses in several paths. Do not ship these logs to Android.
+  // The upstream library logs full responses in several paths. Do not ship those logs in the bundle.
   drop: ['console'],
   plugins: [{
     name: 'nocturn-mobile-adapter',
@@ -66,8 +65,8 @@ const result = await build({
         const relativeDir = path.relative(apiRoot, path.dirname(sourcePath)).split(path.sep).join('/');
         // Bundled modules otherwise lose their own __dirname. Preserve data-file locations under api/.
         const directory = `require("node:path").join(__dirname, "api", ${JSON.stringify(relativeDir)})`;
-        // Upstream keeps account state and temp files in os.tmpdir(). /tmp does not exist on
-        // Android, so every read/write must resolve to the app-private NOCTURN_DATA_DIR.
+        // Upstream keeps account state and temp files in os.tmpdir(). Redirect reads/writes to
+        // the managed NOCTURN_DATA_DIR when the service is launched by Nocturn.
         const patched = source
           .replace(/\b__dirname\b/g, directory)
           .replace(
@@ -75,10 +74,9 @@ const result = await build({
             '(process.env.NOCTURN_DATA_DIR || require("os").tmpdir())',
           )
           .replace(ICU_TEXT_DECODER_PROBE, ICU_TEXT_DECODER_REPLACEMENT);
-        // nodejs-mobile ships a Node build without ICU. Upstream's crypto helper probes payload
-        // encoding through `new TextDecoder('utf-8', { fatal: true })`, which throws ERR_NO_ICU
-        // there and aborts the runtime at load. Keep the throw-on-invalid contract with the
-        // built-in UTF-8 validator instead, and fail the build if the upstream probe moves.
+        // Upstream's crypto helper probes payload encoding through
+        // `new TextDecoder('utf-8', { fatal: true })`. Keep the throw-on-invalid contract with a
+        // built-in UTF-8 validator, and fail the build if the upstream probe moves.
         if (relativeDir === 'util' && path.basename(sourcePath) === 'crypto.js' &&
             !patched.includes(ICU_TEXT_DECODER_REPLACEMENT)) {
           throw new Error('crypto.js ICU probe patch no longer applies; review the upstream source.');
@@ -129,9 +127,5 @@ const sha256 = {};
 for (const file of files) sha256[file] = createHash('sha256').update(await fs.readFile(path.join(dist, file))).digest('hex');
 const version = createHash('sha256').update(JSON.stringify(sha256)).digest('hex');
 await fs.writeFile(path.join(dist, 'manifest.json'), JSON.stringify({ version, files, sha256 }, null, 2) + '\n');
-// Only replace this task's generated directory. Android consumes it as an assets source directory.
-await fs.rm(stage, { recursive: true, force: true });
-await fs.mkdir(stage, { recursive: true });
-await fs.cp(dist, stage, { recursive: true });
 const bytes = (await fs.stat(path.join(dist, 'main.cjs'))).size;
 process.stdout.write(`LocalAPI Node18 bundle: ${files.length} assets, main.cjs ${bytes} bytes, version ${version.slice(0, 12)}\n`);

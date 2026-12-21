@@ -19,7 +19,6 @@ class DesktopScaleTest {
         assertEquals(
             1.75f,
             detectDesktopUiScale(
-                osName = "Linux",
                 env = mapOf("NOCTURN_UI_SCALE" to "1.75"),
                 xrdbQuery = { "Xft.dpi: 144" },
             ),
@@ -27,23 +26,20 @@ class DesktopScaleTest {
         assertEquals(
             1.5f,
             detectDesktopUiScale(
-                osName = "Linux",
                 env = emptyMap(),
                 xrdbQuery = { "Xft.dpi: 144" },
             ),
         )
         assertEquals(
             2f,
-            detectDesktopUiScale(osName = "Linux", env = mapOf("GDK_SCALE" to "2"), xrdbQuery = { null }),
+            detectDesktopUiScale(env = mapOf("GDK_SCALE" to "2"), xrdbQuery = { null }),
         )
         assertEquals(
             1f,
             detectDesktopUiScale(
-                osName = "Linux",
                 env = mapOf("NOCTURN_UI_SCALE" to "1"),
                 xrdbQuery = { "Xft.dpi: 144" },
             ),
         )
-        assertEquals(1f, detectDesktopUiScale(osName = "Windows 11", env = emptyMap(), xrdbQuery = { "Xft.dpi: 144" }))
     }
 }

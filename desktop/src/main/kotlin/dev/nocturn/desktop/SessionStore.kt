@@ -15,10 +15,5 @@ internal interface SessionStore {
     fun clear()
 }
 
-/** Windows keeps the existing DPAPI store; POSIX platforms use the local AES-GCM store. */
-internal fun createSessionStore(file: Path): SessionStore =
-    if (isWindowsPlatform()) {
-        WindowsSessionStore(file)
-    } else {
-        LinuxSessionStore(file)
-    }
+/** Linux stores the session with the local AES-GCM implementation. */
+internal fun createSessionStore(file: Path): SessionStore = LinuxSessionStore(file)

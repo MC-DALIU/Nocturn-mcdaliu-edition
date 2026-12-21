@@ -2,14 +2,14 @@
 # Build a self-contained Linux x64 Nocturn app image.
 #
 # Usage: desktop/package.sh [--skip-build] [--output <name>] [--help]
-#   --skip-build     reuse an existing :desktop:installDist and :local-api-android:buildNodeAssets
+#   --skip-build     reuse an existing :desktop:installDist and LocalAPI bundle
 #   --output <name>  directory under desktop/build (default: linux-x64)
 #
 # Requirements: Linux x86_64, JDK 21 with jpackage (JAVA_HOME, ~/.jdks/temurin-21,
 # ~/.jdks/jdk-21*, or /usr/lib/jvm/java-21*), x64 Node.js 18+ on PATH, and python3.
 # Output: desktop/build/<name>/Nocturn (run bin/Nocturn). Previous images are kept with a
-# timestamp suffix. The LocalAPI needs npm (and the repository's Android SDK setup) only
-# when the assets are built; --skip-build reuses the existing generated assets.
+# timestamp suffix. The LocalAPI needs npm only when the assets are built; --skip-build
+# reuses the existing generated assets.
 set -euo pipefail
 
 APP_VERSION=0.2.0
@@ -45,7 +45,7 @@ script_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd -P)"
 root="$(dirname "$script_dir")"
 build="$script_dir/build"
 lib="$build/install/desktop/lib"
-assets="$root/local-api-android/build/generated/nodeAssets/nocturn-local-api"
+assets="$root/local-api-node/dist"
 out_dir="$build/$output_name"
 image="$out_dir/Nocturn"
 
@@ -119,8 +119,8 @@ step "Node.js: $node_path ($node_version, x64)"
 
 if [ "$skip_build" -eq 0 ]; then
     [ -x "$root/gradlew" ] || die "Missing executable $root/gradlew."
-    step 'Building :desktop:installDist and :local-api-android:buildNodeAssets'
-    (cd "$root" && ./gradlew "-Dorg.gradle.java.home=$jdk" :desktop:installDist :local-api-android:buildNodeAssets) \
+    step 'Building :desktop:installDist and :desktop:buildNodeAssets'
+    (cd "$root" && ./gradlew "-Dorg.gradle.java.home=$jdk" :desktop:installDist :desktop:buildNodeAssets) \
         || die 'Desktop build failed.'
 fi
 
@@ -165,7 +165,7 @@ chmod 0755 -- "$skiko_stage/$SKIKO_LIBRARY"
 icon_png=""
 step 'Rendering icon'
 if python3 "$script_dir/linux/render-icon.py" \
-        "$root/app/src/main/res/drawable/ic_launcher_foreground.xml" \
+        "$script_dir/linux/ic_launcher_foreground.xml" \
         "$build/Nocturn.svg" "$build/Nocturn.png"; then
     icon_png="$build/Nocturn.png"
 else
@@ -205,6 +205,13 @@ jpackage_args=(
     --main-class "$MAIN_CLASS"
     --app-version "$APP_VERSION"
     --java-options '-Dfile.encoding=UTF-8'
+    --java-options '-Xms32m'
+    --java-options '-Xmx256m'
+    --java-options '-XX:ActiveProcessorCount=2'
+    --java-options '-XX:+UseSerialGC'
+    --java-options '-XX:TieredStopAtLevel=1'
+    --java-options '-Dskiko.renderApi=SOFTWARE'
+    --java-options '-Dprism.order=sw'
     --java-options '-Dskiko.library.path=$APPDIR/../../app/skiko'
     --jlink-options '--strip-debug --no-man-pages --no-header-files'
 )

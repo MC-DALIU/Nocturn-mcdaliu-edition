@@ -22,13 +22,13 @@ test('configureNetworkDefaults enables Happy Eyeballs with a bounded attempt tim
   assert.doesNotThrow(() => configureNetworkDefaults({}));
 });
 
-test('Android bundle resolves upstream temp state through NOCTURN_DATA_DIR instead of /tmp', async () => {
+test('bundle resolves upstream temp state through NOCTURN_DATA_DIR instead of /tmp', async () => {
   const bundle = await fs.readFile(path.join(bundleRoot, 'main.cjs'), 'utf8');
-  // Upstream reads os.tmpdir() at module load; Android has no /tmp. The adapter must rewrite
-  // every such read to the app-private data directory while keeping the host fallback.
+  // Upstream reads os.tmpdir() at module load. The adapter must rewrite every such read to the
+  // managed data directory while keeping the host fallback.
   assert.match(bundle, /process\.env\.NOCTURN_DATA_DIR \|\| require\("os"\)\.tmpdir\(\)/);
   assert.doesNotMatch(bundle, /const tmpPath = require\("os"\)\.tmpdir\(\)/);
-  // Startup diagnostics remain app-private instead of being written to logcat.
+  // Startup diagnostics remain in the managed data directory.
   assert.match(bundle, /startup-error\.log/);
   // Embedded Node 18 enables Happy Eyeballs so broken IPv6 routes fall back to IPv4.
   assert.match(bundle, /setDefaultAutoSelectFamily/);

@@ -161,10 +161,9 @@ internal class DesktopPlayer(
         muted = muted,
         speed = speed,
         mode = mode,
-        wasPlaying = playing,
     )
 
-    /** Restores the last queue, track, volume and position; resumes only if it was playing. */
+    /** Restores the last queue, track and settings, always leaving playback paused. */
     fun restorePlayback(state: PlaybackState) {
         playback?.cancel()
         playback = null
@@ -187,9 +186,6 @@ internal class DesktopPlayer(
         resumePositionMs = state.positionMs.coerceIn(0L, duration)
         progress = AudioProgress(resumePositionMs, restoredTrack?.durationMs ?: 0L, false)
         audio.setVolume(if (muted) 0f else level)
-        if (restoredTrack != null && state.wasPlaying) {
-            play(restoredTrack, restoredQueue)
-        }
     }
 
     /** One mouse-wheel notch equals one volume percentage point. */

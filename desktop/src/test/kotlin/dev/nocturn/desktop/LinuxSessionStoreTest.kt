@@ -97,13 +97,9 @@ class LinuxSessionStoreTest {
     }
 
     @Test
-    fun factorySelectsStoreForCurrentPlatform() {
+    fun factoryCreatesTheLinuxStore() {
         val path = temporary.root.toPath().resolve("session")
         val store = createSessionStore(path)
-        if (isWindowsPlatform()) {
-            assertTrue(store is WindowsSessionStore)
-        } else {
-            assertTrue(store is LinuxSessionStore)
-        }
+        assertTrue(store is LinuxSessionStore)
     }
 }

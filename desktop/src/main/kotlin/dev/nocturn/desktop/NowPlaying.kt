@@ -19,7 +19,7 @@ import dev.nocturn.app.data.model.Song
 import dev.nocturn.app.ui.screens.player.*
 import kotlin.math.roundToLong
 
-/** The Android playback stage owns layout, transitions, the wave slider and transport. */
+/** The desktop playback stage owns layout, transitions, the wave slider and transport. */
 @Composable
 internal fun NowPlaying(ui: DesktopState, track: Track) {
     val player = ui.player

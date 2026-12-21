@@ -22,8 +22,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberWindowState
+import coil3.ImageLoader
+import coil3.compose.setSingletonImageLoaderFactory
+import coil3.memory.MemoryCache
 import dev.nocturn.app.ui.theme.*
 import dev.nocturn.localapi.client.LocalApiException
 import kotlinx.coroutines.currentCoroutineContext
@@ -69,7 +71,7 @@ fun main() {
         }
         Window(
             onCloseRequest = {
-                if (isLinuxPlatform() || isTraySupported) windowVisible = false else exitApplication()
+                windowVisible = false
             },
             title = "Nocturn", state = state, visible = windowVisible,
             onPreviewKeyEvent = shortcuts::dispatch,
@@ -407,6 +409,15 @@ private fun NocturnDesktop(
     appScope: ApplicationScope,
     showMainWindow: () -> Unit,
 ) {
+    setSingletonImageLoaderFactory { context ->
+        ImageLoader.Builder(context)
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizeBytes(64L * 1024 * 1024)
+                    .build()
+            }
+            .build()
+    }
     val scope = rememberCoroutineScope()
     val runtime = remember { DesktopRuntime() }
     val snackbar = remember { SnackbarHostState() }
@@ -428,8 +439,7 @@ private fun NocturnDesktop(
     }
     var playbackReady by remember { mutableStateOf(false) }
     val ui = remember {
-        val sessionFileName = if (isWindowsPlatform()) "session.dpapi" else "session.enc"
-        val sessions = createSessionStore(java.nio.file.Path.of(dataFolder, sessionFileName))
+        val sessions = createSessionStore(java.nio.file.Path.of(dataFolder, "session.enc"))
         DesktopState(scope, Music(sessions, runtime::start), library, ::notify)
     }
     MprisBridge(ui.player, showMainWindow)

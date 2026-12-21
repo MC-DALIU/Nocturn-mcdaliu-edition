@@ -84,7 +84,6 @@ internal class DesktopRuntime(
         }
         // The parent owns the only writer. EOF also terminates Node when the JVM is killed abruptly.
         // unref keeps the input watcher from masking startup failures that only set process.exitCode.
-        // Windows can grant the launcher and its Node child different write access.
         // Probe from the child before the provider reads any state or starts listening.
         val bootstrap = """
             process.stdin.on('end', () => process.exit(0)).resume().unref();
@@ -109,7 +108,17 @@ internal class DesktopRuntime(
               process.exitCode = 1;
             }
         """.trimIndent()
-        val builder = ProcessBuilder(node, "-e", bootstrap, "--", entry.toString(), fallbackDir?.toAbsolutePath()?.toString().orEmpty())
+        // Keep the bundled Node service bounded; its idle footprint is dominated by V8 rather than JS heap.
+        val builder = ProcessBuilder(
+            node,
+            "--optimize-for-size",
+            "--max-old-space-size=256",
+            "-e",
+            bootstrap,
+            "--",
+            entry.toString(),
+            fallbackDir?.toAbsolutePath()?.toString().orEmpty(),
+        )
             .redirectError(ProcessBuilder.Redirect.DISCARD)
         builder.environment().apply {
             put("NOCTURN_DATA_DIR", dataDir.toAbsolutePath().toString())

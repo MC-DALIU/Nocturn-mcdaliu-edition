@@ -31,7 +31,7 @@ export async function main() {
     throw error;
   }
   process.stdout.write(`NOCTURN_LOCAL_API_READY ${JSON.stringify({ port: instance.port, version: VERSION })}\n`);
-  // In an embedded runtime process.exit() can terminate the Android host. Let Node's loop drain instead.
+  // The parent process waits for this child; let Node's loop drain instead of calling process.exit().
   const shutdown = () => {
     instance.server.close();
     instance.server.closeAllConnections?.();

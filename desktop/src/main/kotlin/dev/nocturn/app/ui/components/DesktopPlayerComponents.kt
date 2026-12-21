@@ -44,7 +44,7 @@ internal fun CoverArt(imageUrl: String?, modifier: Modifier, shape: Shape, seed:
 }
 
 /**
- * Same neutral placeholder as the Android app: page surface with one muted music note, so missing
+ * Neutral placeholder: page surface with one muted music note, so missing
  * artwork blends into the desktop list or hero instead of introducing a seeded tonal tile.
  */
 @Composable

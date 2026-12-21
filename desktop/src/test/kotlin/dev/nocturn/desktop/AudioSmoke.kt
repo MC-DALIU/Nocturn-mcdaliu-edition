@@ -70,7 +70,7 @@ fun main() {
         }
         await("completion") { it == "end" }
         // JavaFX 21 probes the local file length with a separate URLConnection. Its temporary
-        // stream can outlive MediaPlayer.dispose() on Windows until the JDK Cleaner runs.
+        // stream can outlive MediaPlayer.dispose() until the JDK Cleaner runs.
         if (!wav.toFile().delete()) {
             System.gc()
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)

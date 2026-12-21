@@ -31,7 +31,6 @@ class PlaybackStoreTest {
             muted = false,
             speed = 1.5f,
             mode = PlayMode.Loop,
-            wasPlaying = true,
         )
         val store = PlaybackStore(file) {}
         store.save(expected)
@@ -47,7 +46,6 @@ class PlaybackStoreTest {
         assertEquals(0.4f, loaded.volume)
         assertEquals(1.5f, loaded.speed)
         assertEquals(PlayMode.Loop, loaded.mode)
-        assertTrue(loaded.wasPlaying)
     }
 
     @Test
@@ -78,7 +76,6 @@ class PlaybackStoreTest {
                     muted = true,
                     speed = 1.5f,
                     mode = PlayMode.Single,
-                    wasPlaying = false,
                 ),
             )
             assertEquals(queue, player.queue)
@@ -88,6 +85,34 @@ class PlaybackStoreTest {
             assertTrue(player.muted)
             assertEquals(1.5f, player.speed, 0.0001f)
             assertEquals(PlayMode.Single, player.mode)
+            assertFalse(player.playing)
+        } finally {
+            player.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun legacyWasPlayingFlagDoesNotStartPlayback() {
+        val file = File(temporary.root, "legacy-playback.json")
+        file.writeText(
+            """
+            {"version":1,"queue":[{"id":"11","title":"第一首","artist":"歌手 A","duration":120000}],
+             "current":{"id":"11","title":"第一首","artist":"歌手 A","duration":120000},
+             "positionMs":42000,"volume":0.4,"muted":false,"speed":1.0,"mode":"Loop","wasPlaying":true}
+            """.trimIndent(),
+        )
+        val store = PlaybackStore(file) {}
+        val loaded = requireNotNull(store.load())
+        store.close()
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val player = DesktopPlayer(scope, Music { error("unexpected network") }, {}) { emptyList() }
+        try {
+            player.restorePlayback(loaded)
+            assertEquals(11L, player.current?.id)
+            assertEquals(42_000L, player.positionMs)
+            assertEquals(PlayMode.Loop, player.mode)
             assertFalse(player.playing)
         } finally {
             player.close()

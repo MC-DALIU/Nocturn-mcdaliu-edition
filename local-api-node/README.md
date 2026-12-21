@@ -1,6 +1,6 @@
 # Nocturn LocalAPI — Node 层
 
-独立实现的 loopback HTTP 服务与 Android 资源打包工具；未复制 SPlayer 的实现。通过精选模块使用 `@neteasecloudmusicapienhanced/api@4.41.1`，共 65 个白名单端点（含 2 个非上游的 QQ 音乐路由 `qq/search`、`qq/lyric/qrc`：匿名、目标主机写死，前者返回规范化歌曲列表，后者返回未解密的 QRC 密文）。2026-11-01 Docs 重抓时参考服务已从此前 `4.36.2` 升为 `4.41.1`，但新版搜索与 banner 模块仍缺于锁定 npm 包；公开契约需单独核对。运行时只需要 Node.js 18+；此前已在 **Node.js 18.20.4** 上实际执行测试与在线调用。
+独立实现的 loopback HTTP 服务与 Node bundle 打包工具，由 Nocturn Linux 桌面端作为子进程启动；未复制 SPlayer 的实现。通过精选模块使用 `@neteasecloudmusicapienhanced/api@4.41.1`，共 65 个白名单端点（含 2 个非上游的 QQ 音乐路由 `qq/search`、`qq/lyric/qrc`：匿名、目标主机写死，前者返回规范化歌曲列表，后者返回未解密的 QRC 密文）。2026-11-01 Docs 重抓时参考服务已从此前 `4.36.2` 升为 `4.41.1`，但新版搜索与 banner 模块仍缺于锁定 npm 包；公开契约需单独核对。运行时只需要 Node.js 18+；此前已在 **Node.js 18.20.4** 上实际执行测试与在线调用。
 
 ## 开发与构建
 
@@ -16,7 +16,7 @@ npm.cmd test
 npm.cmd run build
 ```
 
-生成 `dist/main.cjs`，并同步到 Android 资产目录 `../local-api-android/build/generated/nodeAssets/nocturn-local-api/`。输出包含 SHA-256 清单 `manifest.json`、依赖许可证 `THIRD_PARTY_NOTICES.txt` 与上游运行时数据文件。清单格式：
+生成 `dist/main.cjs`。桌面端 Gradle 的 `:desktop:buildNodeAssets` 任务会执行 `npm ci` 与 `npm run build`，并直接使用 `dist/`；构建脚本不再复制到其他模块目录。输出包含 SHA-256 清单 `manifest.json`、依赖许可证 `THIRD_PARTY_NOTICES.txt` 与上游运行时数据文件。清单格式：
 
 ```json
 {
@@ -26,11 +26,11 @@ npm.cmd run build
 }
 ```
 
-构建只打包白名单端点和请求工具，不包含上游 Express 服务、完整动态模块加载器或解锁实现。上游库的 console 日志在打包时移除，防止响应中的 Cookie 等信息进入 Android 日志。未使用到的上游 CLI 依赖不进入 bundle。
+构建只打包白名单端点和请求工具，不包含上游 Express 服务、完整动态模块加载器或解锁实现。上游库的 console 日志在打包时移除，防止响应中的 Cookie 等信息进入日志。未使用到的上游 CLI 依赖不进入 bundle。
 
 ## 启动协议
 
-由 Android JNI 在调用 Node 之前提供环境变量：
+由桌面端 `DesktopRuntime` 在启动 Node 子进程时提供环境变量：
 
 | 变量 | 要求 |
 | --- | --- |
@@ -38,7 +38,7 @@ npm.cmd run build
 | `NOCTURN_API_PORT` | 可选，默认 `0`，由系统分配空闲端口 |
 | `NOCTURN_DATA_DIR` | 必填，应用私有数据目录的绝对路径 |
 
-服务始终只监听 `127.0.0.1`。上游缓存密钥和设备标识保存在私有数据目录中，`TMPDIR` 等在加载上游模块前设置。上游 API 在模块加载时读取 `os.tmpdir()`；Android 上没有 `/tmp`，因此打包适配层把所有上游 `os.tmpdir()` 读取重定向到 `NOCTURN_DATA_DIR`（缺少该变量时回退标准 tmpdir），保证 `anonymous_token`、xeapi 密钥与临时文件只落在应用私有目录。启动不依赖网络；只有歌曲 URL 等需要新密钥的请求会按需联网初始化。
+服务始终只监听 `127.0.0.1`。上游缓存密钥和设备标识保存在 `NOCTURN_DATA_DIR` 中，`TMPDIR` 等在加载上游模块前设置。上游 API 在模块加载时读取 `os.tmpdir()`；打包适配层把所有上游 `os.tmpdir()` 读取重定向到 `NOCTURN_DATA_DIR`（缺少该变量时回退标准 tmpdir），保证 `anonymous_token`、xeapi 密钥与临时文件只落在应用数据目录。启动不依赖网络；只有歌曲 URL 等需要新密钥的请求会按需联网初始化。
 
 监听成功后，先原子写入 `<NOCTURN_DATA_DIR>/runtime-ready.json`，然后写出 stdout 标记：
 
@@ -46,7 +46,7 @@ npm.cmd run build
 NOCTURN_LOCAL_API_READY {"port":12345,"version":"0.1.0"}
 ```
 
-就绪文件内容与标记中的 JSON 一致，不包含 token。Android 在启动前删除旧就绪文件，并在读到新端口后请求 `/health` 确认服务可用。初始化失败只写 `NOCTURN_LOCAL_API_FAILED STARTUP_FAILURE`，不打印任意依赖错误；同时在 `<NOCTURN_DATA_DIR>/startup-error.log` 写入 Node 版本、架构与错误摘要，供设备端通过 `run-as` 诊断。该文件位于应用私有目录，不会进入 logcat。Node 生命周期不能在同一进程内反复重启，具体由 Android 模块管理。
+就绪文件内容与标记中的 JSON 一致，不包含 token。桌面端不读取旧就绪文件，而是从子进程 stdout 管道读取本次启动的端口，并请求 `/health` 确认服务可用。初始化失败只写 `NOCTURN_LOCAL_API_FAILED STARTUP_FAILURE`，不打印任意依赖错误；同时在 `<NOCTURN_DATA_DIR>/startup-error.log` 写入 Node 版本、架构与错误摘要，供本地诊断。该文件位于用户数据目录，不应分享。Node 子进程由 `DesktopRuntime` 管理，启动失败或超时会回收进程并允许后续重试。
 
 ## HTTP 契约
 
@@ -90,7 +90,7 @@ Content-Type: application/json
 | `recommend/resource`、`toplist`、`toplist/detail` | `{}` |
 | `recommend/songs` | 可选布尔 `afresh` |
 | `homepage/block/page` | 可选布尔 `refresh`、字符串 `cursor` |
-| `banner` | 可选 `type=0/1/2/3`，Android 使用 1 |
+| `banner` | 可选 `type=0/1/2/3`，桌面首页当前未调用 |
 | `playlist/detail` | `id`，可选 `s` |
 | `playlist/track/all` | `id`，可选 `limit`、`offset` |
 | `playlist/subscribe` | `id`、`t`（1 收藏／2 取消） |
