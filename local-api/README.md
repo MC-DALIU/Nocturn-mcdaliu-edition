@@ -1,4 +1,4 @@
-# Nocturn LocalAPI Kotlin 客户端
+# Nocturn MC-DALIU Edition LocalAPI Kotlin 客户端
 
 `local-api` 是 Kotlin Multiplatform 客户端模块，当前只保留 JVM `host` 目标，供桌面端和共享 HTTP 契约测试使用。本地 Node 服务由桌面端 `DesktopRuntime` 启动；本模块只负责已认证的 loopback 请求、类型化操作、分页与数据归一化。
 

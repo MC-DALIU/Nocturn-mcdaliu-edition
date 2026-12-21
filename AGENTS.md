@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-Nocturn 当前分支是 Linux x86_64 桌面客户端：Compose Desktop 界面、JavaFX Media 播放、Node.js LocalAPI 子进程，以及 Kotlin Multiplatform 客户端库。Android 客户端和 Windows 构建已从本分支移除；上游仓库仍作为只读参考保留在 `upstream` remote。
+Nocturn MC-DALIU Edition 当前分支是 Linux x86_64 桌面客户端：Compose Desktop 界面、JavaFX Media 播放、Node.js LocalAPI 子进程，以及 Kotlin Multiplatform 客户端库。Android 客户端和 Windows 构建已从本分支移除；上游仓库仍作为只读参考保留在 `upstream` remote。显示名称为 `Nocturn MC-DALIU Edition`，可执行文件、数据目录、MPRIS 总线名和代码包名保持 `Nocturn` 兼容。
 
 ## 1. 模块结构
 
@@ -25,7 +25,7 @@ Nocturn 当前分支是 Linux x86_64 桌面客户端：Compose Desktop 界面、
 - JDK 21（含 `jpackage`）
 - Node.js 18+ 与 npm
 - python3
-- 运行依赖：GTK 3、X11/XWayland、OpenGL、GStreamer 1.0、可用的 ALSA 默认设备
+- 运行依赖：GTK 3、X11/XWayland、GStreamer 1.0、可用的 ALSA 默认设备；默认软件渲染，仅在设置 `SKIKO_RENDER_API=OPENGL` 时需要 OpenGL 图形栈
 
 常用命令（在仓库根目录执行）：
 

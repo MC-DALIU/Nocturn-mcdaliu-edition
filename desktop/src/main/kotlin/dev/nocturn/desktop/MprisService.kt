@@ -70,8 +70,8 @@ interface MprisPlayerInterface : DBusInterface {
 }
 
 internal val MPRIS_ROOT_PROPERTIES: Map<String, Variant<*>> = linkedMapOf(
-    "Identity" to Variant<Any>("Nocturn", "s"),
-    "DesktopEntry" to Variant<Any>("Nocturn", "s"),
+    "Identity" to Variant<Any>(APP_DISPLAY_NAME, "s"),
+    "DesktopEntry" to Variant<Any>(APP_ID, "s"),
     "CanQuit" to Variant<Any>(false, "b"),
     "CanRaise" to Variant<Any>(true, "b"),
     "HasTrackList" to Variant<Any>(false, "b"),

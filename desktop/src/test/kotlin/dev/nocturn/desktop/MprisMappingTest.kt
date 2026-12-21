@@ -303,8 +303,8 @@ class MprisMappingTest {
 
     @Test
     fun `root interface properties match the requested contract`() {
-        assertEquals("Nocturn", MPRIS_ROOT_PROPERTIES.getValue("Identity").value)
-        assertEquals("Nocturn", MPRIS_ROOT_PROPERTIES.getValue("DesktopEntry").value)
+        assertEquals(APP_DISPLAY_NAME, MPRIS_ROOT_PROPERTIES.getValue("Identity").value)
+        assertEquals(APP_ID, MPRIS_ROOT_PROPERTIES.getValue("DesktopEntry").value)
         assertEquals(false, MPRIS_ROOT_PROPERTIES.getValue("CanQuit").value)
         assertEquals(true, MPRIS_ROOT_PROPERTIES.getValue("CanRaise").value)
         assertEquals(false, MPRIS_ROOT_PROPERTIES.getValue("HasTrackList").value)

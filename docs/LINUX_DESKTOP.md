@@ -1,8 +1,8 @@
-# Linux 桌面版架构与验证
+# Nocturn MC-DALIU Edition · Linux 桌面架构与验证
 
 更新时间：2026-12-21
 
-本分支已收敛为 Linux x86_64 专用桌面客户端：移除 Android 客户端、Android 原生 Node 运行时、Windows DPAPI/托盘/启动器与对应构建配置。共享界面源码已迁入 `desktop/src/main/kotlin/dev/nocturn/app`，`local-api` 与 `lyrics-ui` 只保留 JVM/host 目标。
+Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客户端：移除 Android 客户端、Android 原生 Node 运行时、Windows DPAPI/托盘/启动器与对应构建配置。共享界面源码已迁入 `desktop/src/main/kotlin/dev/nocturn/app`，`local-api` 与 `lyrics-ui` 只保留 JVM/host 目标。窗口标题、托盘、MPRIS Identity 与 `.desktop` 显示名为 `Nocturn MC-DALIU Edition`，内部可执行文件与总线名保持 `Nocturn`。
 
 ## 构建与打包
 
@@ -54,7 +54,7 @@
 ## 托盘与后台
 
 - 使用原生 StatusNotifierItem + DBusMenu：总线 `org.kde.StatusNotifierItem-<pid>-1`，对象 `/StatusNotifierItem`、`/MenuBar`，向 `org.kde.StatusNotifierWatcher` 注册。
-- 菜单项 ID：1 当前歌曲（禁用）、3 上一首、4 播放/暂停、5 下一首、6 喜欢/取消喜欢、8 显示主窗口、9 退出 Nocturn。
+- 菜单项 ID：1 当前歌曲（禁用）、3 上一首、4 播放/暂停、5 下一首、6 喜欢/取消喜欢、8 显示主窗口、9 退出 Nocturn MC-DALIU Edition。
 - 关闭主窗口仅隐藏（`Window(visible=windowVisible)`），进程、播放、MPRIS 与托盘继续；托盘左键或菜单项 8 恢复窗口。
 - AWT Tray 与 Windows DPAPI/启动器代码已删除。
 

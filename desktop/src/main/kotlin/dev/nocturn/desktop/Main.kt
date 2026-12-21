@@ -73,7 +73,7 @@ fun main() {
             onCloseRequest = {
                 windowVisible = false
             },
-            title = "Nocturn", state = state, visible = windowVisible,
+            title = APP_DISPLAY_NAME, state = state, visible = windowVisible,
             onPreviewKeyEvent = shortcuts::dispatch,
         ) {
             LaunchedEffect(window) {

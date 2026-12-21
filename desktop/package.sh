@@ -326,8 +326,8 @@ exec_path="$image/bin/Nocturn"
     echo '[Desktop Entry]'
     echo 'Type=Application'
     echo 'Version=1.0'
-    echo 'Name=Nocturn'
-    echo 'Comment=Nocturn desktop music player'
+    echo 'Name=Nocturn MC-DALIU Edition'
+    echo 'Comment=Nocturn MC-DALIU Edition desktop music player'
     echo "Exec=$(desktop_exec_quote "$exec_path")"
     echo "Path=$image"
     if [ -n "$icon_png" ]; then echo "Icon=$image/Nocturn.png"; fi

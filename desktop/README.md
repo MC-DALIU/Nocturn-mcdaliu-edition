@@ -1,6 +1,6 @@
-# Nocturn Linux 桌面版
+# Nocturn MC-DALIU Edition · Linux 桌面版
 
-Nocturn Linux 桌面版使用 Compose Desktop 绘制界面、JavaFX Media 播放音频，并由独立 Node.js 子进程提供 LocalAPI。本分支只支持 Linux x86_64。
+Nocturn MC-DALIU Edition 使用 Compose Desktop 绘制界面、JavaFX Media 播放音频，并由独立 Node.js 子进程提供 LocalAPI。本分支只支持 Linux x86_64；可执行文件与数据目录仍保留 `Nocturn` 标识。
 
 ## 运行与打包
 
@@ -44,7 +44,7 @@ JavaFX 21 的 Linux Media 后端只识别 FFmpeg `libavcodec` 54–60。宿主�
 
 - 界面按 `Xft.dpi` 检测缩放比例，也可用 `GDK_SCALE` 或 `NOCTURN_UI_SCALE` 覆盖（`NOCTURN_UI_SCALE=1` 强制 1×），同时缩放窗口与 Compose 内容。
 - 宽窗口底部播放条将上一首 / 播放 / 下一首放在进度条左侧；鼠标滚轮在播放条或全屏播放器音量区每次调节 1%；全屏播放器在任何窗口宽度下居中显示。
-- 关闭主窗口只会隐藏窗口，播放、MPRIS 与托盘继续运行；请使用托盘菜单的「退出 Nocturn」真正退出。
+- 关闭主窗口只会隐藏窗口，播放、MPRIS 与托盘继续运行；请使用托盘菜单的「退出 Nocturn MC-DALIU Edition」真正退出。
 
 | 快捷键 | 操作 |
 | --- | --- |

@@ -25,7 +25,7 @@ class DesktopTrayTest {
         assertEquals("取消喜欢", items.first { it.id == 6 }.label)
         assertTrue(items.first { it.id == 3 }.enabled)
         assertTrue(items.first { it.id == 6 }.enabled)
-        assertEquals("Nocturn · 成尘", trayTitle(playing))
+        assertEquals("$APP_DISPLAY_NAME · 成尘", trayTitle(playing))
     }
 
     @Test
@@ -36,6 +36,6 @@ class DesktopTrayTest {
         assertFalse(items.first { it.id == 3 }.enabled)
         assertFalse(items.first { it.id == 5 }.enabled)
         assertFalse(items.first { it.id == 6 }.enabled)
-        assertEquals("Nocturn", trayTitle(TrayMenuSnapshot(null, null, false, false, false, false, false)))
+        assertEquals(APP_DISPLAY_NAME, trayTitle(TrayMenuSnapshot(null, null, false, false, false, false, false)))
     }
 }

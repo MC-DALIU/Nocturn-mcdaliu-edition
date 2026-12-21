@@ -65,11 +65,11 @@ internal fun trayMenuItems(snapshot: TrayMenuSnapshot): List<TrayMenuItem> = lis
     TrayMenuItem(6, if (snapshot.liked) "取消喜欢" else "喜欢", enabled = snapshot.hasTrack),
     TrayMenuItem(7, "", enabled = true, separator = true),
     TrayMenuItem(8, "显示主窗口", enabled = true),
-    TrayMenuItem(9, "退出 Nocturn", enabled = true),
+    TrayMenuItem(9, "退出 $APP_DISPLAY_NAME", enabled = true),
 )
 
 internal fun trayTitle(snapshot: TrayMenuSnapshot): String =
-    snapshot.title?.takeIf { it.isNotBlank() }?.let { "Nocturn · $it" } ?: "Nocturn"
+    snapshot.title?.takeIf { it.isNotBlank() }?.let { "$APP_DISPLAY_NAME · $it" } ?: APP_DISPLAY_NAME
 
 interface TrayStringArray : TypeRef<Array<String>>
 
@@ -389,7 +389,7 @@ internal class LinuxTrayService(
         val current = snapshot
         return linkedMapOf(
             "Category" to Variant<Any>("ApplicationStatus", "s"),
-            "Id" to Variant<Any>("Nocturn", "s"),
+            "Id" to Variant<Any>(APP_ID, "s"),
             "Title" to Variant<Any>(trayTitle(current), "s"),
             "Status" to Variant<Any>("Active", "s"),
             "WindowId" to Variant<Any>(0, "i"),
