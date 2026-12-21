@@ -9,5 +9,8 @@ import androidx.compose.ui.window.ApplicationScope
  */
 @Composable
 internal fun ApplicationScope.DesktopTray(ui: DesktopState, onShowWindow: () -> Unit) {
-    LinuxTrayBridge(ui, onShowWindow) { exitApplication() }
+    LinuxTrayBridge(ui, onShowWindow) {
+        scheduleForcedExit()
+        exitApplication()
+    }
 }

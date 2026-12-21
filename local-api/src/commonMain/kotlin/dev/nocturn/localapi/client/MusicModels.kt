@@ -123,7 +123,7 @@ suspend fun LocalApiClient.pollQrLogin(key: String): QrLoginResult {
     return QrLoginResult(state, code, cookie)
 }
 
-data class AccountProfile(val id: Long, val nickname: String, val avatarUrl: String?)
+data class AccountProfile(val id: Long, val nickname: String, val avatarUrl: String?, val vipLevel: Int = 0)
 data class SessionStatus(val profile: AccountProfile?) {
     val isLoggedIn: Boolean get() = profile != null
 }
@@ -137,5 +137,7 @@ suspend fun LocalApiClient.restoreSession(cookie: String): SessionStatus {
     data.requireSuccess()
     val profile = data["profile"] as? JsonObject ?: return SessionStatus(null)
     val id = profile.number("userId")?.takeIf { it > 0 } ?: throw invalidMusicResponse()
-    return SessionStatus(AccountProfile(id, profile.text("nickname").orEmpty(), profile.text("avatarUrl")))
+    val vipLevel = ((profile["vipType"] ?: profile["vipLevel"]) as? JsonPrimitive)
+        ?.intOrNull?.coerceAtLeast(0) ?: 0
+    return SessionStatus(AccountProfile(id, profile.text("nickname").orEmpty(), profile.text("avatarUrl"), vipLevel))
 }

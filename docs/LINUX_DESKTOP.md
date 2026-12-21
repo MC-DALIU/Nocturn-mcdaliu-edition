@@ -7,7 +7,7 @@ Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客�
 ## 构建与打包
 
 - `desktop` 固定使用 Compose `desktop-jvm-linux-x64:1.13.0` 与 JavaFX `linux` 分类器，不再按宿主系统切换产物。
-- `desktop/package.sh` 自动查找 JDK 21，构建 `:desktop:installDist` 与 `:desktop:buildNodeAssets`，调用 jpackage 生成 `desktop/build/linux-x64/Nocturn`，并打入 Skiko、Node.js、LocalAPI 资源、兼容媒体库与许可证。
+- `desktop/package.sh` 自动查找 JDK 21，构建 `:desktop:installDist` 与 `:desktop:buildNodeAssets`，调用 jpackage 生成 `desktop/build/linux-x64/Nocturn`，并打入 Skiko、Node.js、LocalAPI 资源、兼容媒体库、新版本 Logo 与许可证。
 - `local-api-node` 只输出 `dist/`；其构建不再复制到 Android 资产目录。`desktop` 的 `buildNodeAssets` 任务负责 npm 安装与 bundle 构建。
 - 镜像内 `bin/Nocturn` 是包装脚本，为真实 jpackage 启动器 `bin/Nocturn.bin` 设置媒体库搜索路径；对应生成 `lib/app/Nocturn.bin.cfg`。
 - Node 二进制固定解析为镜像 `app/node/node`；jpackage 布局解析为 `<image>/bin/Nocturn` 的上两级。
@@ -34,7 +34,7 @@ Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客�
 - 全屏播放器通过 `Modifier.fillMaxSize()` 让共享 `NowPlayingLayout` 的居中约束生效，窗口最大化或拉宽时内容保持居中。
 - 鼠标滚轮在底部播放条与全屏播放器音量区每次调节 1%。
 - 共享界面源码位于 `desktop/src/main/kotlin/dev/nocturn/app`，JVM 适配位于 `desktop/src/main/kotlin/dev/nocturn/desktop` 及同包下的 `Desktop*` 文件。
-- JVM 使用 `-Xms32m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`，默认 Skia/JavaFX 软件渲染以避开 Mesa/LLVM 图形栈；Coil 图片内存缓存上限 64 MiB；Node 子进程使用 `--optimize-for-size --max-old-space-size=256`。需要 GPU 动画性能时可用 `SKIKO_RENDER_API=OPENGL` 覆盖 Skia 渲染器。
+- JVM 使用 `-Xms32m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`，默认使用 OpenGL 加速；设置页可切换为软件渲染，软件渲染会禁用动画效果。Coil 图片内存缓存上限 64 MiB；Node 子进程使用 `--optimize-for-size --max-old-space-size=256`。
 
 ## 播放状态记忆
 
@@ -60,14 +60,15 @@ Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客�
 
 ## 账号喜欢与歌词
 
-- 「我喜欢的音乐」读取账号中 `specialType == 5` 的官方喜欢歌单，通过 `playlist/track/all` 分页 200 首加载，顺序与网易云官方一致；找不到时回退 `likelist` + 歌曲详情。
+- 「我喜欢的音乐」读取账号中 `specialType == 5` 的官方喜欢歌单 ID（复用账号歌单请求缓存），通过 `playlistSongPage` 首屏加载 100 首并支持「加载更多」，与「我的歌单」中的官方喜欢歌单卡片走同一 API 路径；找不到时回退 `likelist` + 歌曲详情。
+- 账号头像从 `AccountProfile.avatarUrl` 自动加载，按显示尺寸请求并圆形裁切，显示在侧栏账号卡片与「我的」页头部；未登录或加载失败时回退账号图标。
 - 未登录时页面显示「请登录网易云音乐账号后查看」；已登录空列表显示「还没有喜欢的歌曲」。
 - 在线歌曲爱心写入网易云账号；本地文件回退本机喜欢。
 - `lyrics-ui` 从固定版本 `lyrics-ui-jvm:2.0.0-rc.3` 源码包提取 `commonMain` 与 `jvmMain`，应用本地补丁后仅编译 JVM 目标。
 
 ## 验证记录
 
-- `./gradlew :desktop:test :local-api:hostTest` 通过；桌面测试 49 项、LocalAPI 客户端测试 65 项，0 失败 0 跳过。
+- `./gradlew :desktop:test :local-api:hostTest` 通过；桌面测试 59 项、LocalAPI 客户端测试 65 项，0 失败 0 跳过。
 - `local-api-node`：`npm ci && npm test`，62 项通过。
 - `./gradlew :desktop:audioSmoke` 通过。
 - `./desktop/package.sh` 生成镜像并通过启动脚本验证。
@@ -82,10 +83,10 @@ Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客�
 
 ## 内存优化
 
-- 默认 JVM 参数改为 `-Xms32m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`，并使用 Skia/JavaFX 软件渲染，避免加载 Mesa/LLVM 图形栈。
+- 默认 JVM 参数改为 `-Xms32m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`；默认使用 OpenGL 加速，软件渲染可在设置页切换，并自动禁用动画效果。
 - Coil 图片内存缓存限制为 64 MiB；Node 子进程使用 `--optimize-for-size --max-old-space-size=256`。
-- 新镜像空闲实测：JVM RSS 约 212MB、PSS 约 195MB；Node RSS 约 110MB、PSS 约 105MB；合计约 322MB RSS / 300MB PSS。
-- 需要 GPU 动画性能时可在启动前设置 `SKIKO_RENDER_API=OPENGL`；软件渲染在 1850×1194 窗口下界面渲染正常，但滚动/模糊动画的 CPU 开销会高于 OpenGL。
+- 实测空闲内存：默认 OpenGL 模式下 JVM RSS 约 289MB；软件渲染模式下约 212MB（PSS 约 195MB），Node 子进程约 110MB。软件渲染会自动禁用动画效果，避免帧率下降。
+- 设置页可在软件渲染与 OpenGL 之间切换（重启后生效）；软件渲染会自动禁用动画效果。
 
 ## 本机环境备注
 

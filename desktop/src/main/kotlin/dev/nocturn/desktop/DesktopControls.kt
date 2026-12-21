@@ -30,6 +30,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 
@@ -63,6 +64,34 @@ internal fun Cover(track: Track?, modifier: Modifier, pixels: Int = 360) {
     }
 }
 
+@Composable
+internal fun AccountAvatar(
+    avatarUrl: String?,
+    nickname: String?,
+    size: Dp,
+    fallbackTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    val colors = MaterialTheme.colorScheme
+    val pixels = (size.value * 2).toInt().coerceAtLeast(64)
+    val url = avatarUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+        val secure = if (raw.startsWith("http://")) "https://" + raw.removePrefix("http://") else raw
+        secure + (if ('?' in secure) "&" else "?") + "param=${pixels}y$pixels"
+    }
+    Box(
+        Modifier.size(size).clip(CircleShape).background(colors.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Outlined.AccountCircle, null, Modifier.fillMaxSize(0.8f), tint = fallbackTint)
+        url?.let {
+            AsyncImage(
+                model = it,
+                contentDescription = nickname?.let { name -> "$name 的头像" },
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
+    }
+}
 
 @Composable
 internal fun DesktopSidebar(ui: DesktopState, expanded: Boolean, expandable: Boolean, roomy: Boolean, toggle: () -> Unit) {
@@ -134,7 +163,7 @@ internal fun DesktopSidebar(ui: DesktopState, expanded: Boolean, expandable: Boo
             Surface(onClick = { if (name == null) ui.login = true else ui.navigate(Destination.Mine) },
                 shape = MaterialTheme.shapes.medium, color = colors.surfaceContainer) {
                 Row(Modifier.fillMaxWidth().padding(if (roomy) 12.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.AccountCircle, null, Modifier.size(32.dp))
+                    AccountAvatar(ui.music.profile?.avatarUrl, ui.music.profile?.nickname, 32.dp)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(name ?: "未登录", style = MaterialTheme.typography.titleSmall, maxLines = 1)
                         Text(if (name == null) "扫码登录" else "查看我的音乐", color = colors.primary,
@@ -207,6 +236,7 @@ internal fun TopBar(ui: DesktopState) {
                     home -> time.format(DateTimeFormatter.ofPattern("M月d日 · E", Locale.CHINA))
                     item != null -> item.subtitle
                     ui.selected == Destination.Mine -> "账号、收藏与播放偏好"
+                    ui.selected == Destination.Settings -> "关于、渲染与播放偏好"
                     else -> ui.tracks.size.toString() + " 首"
                 }
                 if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall,

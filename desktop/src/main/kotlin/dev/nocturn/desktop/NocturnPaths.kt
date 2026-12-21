@@ -27,6 +27,20 @@ internal fun nocturnDataRoot(
     return Path.of(base, "nocturn")
 }
 
+internal fun desktopDataFolder(): String =
+    System.getenv("NOCTURN_LIBRARY_DIR")
+        ?: System.getProperty("nocturn.dataDir")
+        ?: nocturnDataRoot().toString()
+
+internal fun isSoftwareRendering(
+    env: Map<String, String> = System.getenv(),
+    property: String? = System.getProperty("skiko.renderApi"),
+): Boolean {
+    val override = env["SKIKO_RENDER_API"]?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+    val mode = override ?: property?.trim()?.uppercase()
+    return mode?.startsWith("SOFTWARE") == true
+}
+
 internal fun writableDataDir(primary: Path, fallback: Path): Path {
     for (dir in listOf(primary, fallback)) {
         try {

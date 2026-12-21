@@ -8,7 +8,7 @@ Nocturn MC-DALIU Edition 当前分支是 Linux x86_64 桌面客户端：Compose 
   - `src/main/kotlin/dev/nocturn/desktop`：播放、运行时、MPRIS、Linux 托盘、会话、播放状态、路径与界面状态。
   - `src/main/kotlin/dev/nocturn/app`：从原共享 UI 抽出的平台无关源码（模型、主题、`NowPlayingLayout`、`PlayerControls`、`LyricsView`、歌词播放时钟等）及 JVM 平台适配。不要再从 `app/` 引用源码。
   - `src/test`：Kotlin 单元测试、离屏渲染与音频冒烟测试。
-  - `linux/`：媒体库准备脚本、图标渲染脚本与启动图标矢量。
+  - `linux/`：媒体库准备脚本与 PNG 应用图标。
 - `local-api/`：KMP 客户端，当前只保留 JVM `host` 目标。
   - `src/commonMain`：HTTP 客户端、端点、操作封装、数据模型与歌词解析。
   - `src/commonTest`：契约与解析测试。
@@ -25,7 +25,7 @@ Nocturn MC-DALIU Edition 当前分支是 Linux x86_64 桌面客户端：Compose 
 - JDK 21（含 `jpackage`）
 - Node.js 18+ 与 npm
 - python3
-- 运行依赖：GTK 3、X11/XWayland、GStreamer 1.0、可用的 ALSA 默认设备；默认软件渲染，仅在设置 `SKIKO_RENDER_API=OPENGL` 时需要 OpenGL 图形栈
+- 运行依赖：GTK 3、X11/XWayland、OpenGL、GStreamer 1.0、可用的 ALSA 默认设备；默认 OpenGL 加速，软件渲染可在设置页启用
 
 常用命令（在仓库根目录执行）：
 
@@ -55,7 +55,7 @@ Gradle 的 `:desktop:run`、`:desktop:test` 依赖 `:desktop:buildNodeAssets`。
 
 - 只支持 Linux x86_64；JavaFX 使用 `linux` 分类器，Compose 使用 `desktop-jvm-linux-x64`。
 - 不新增 Windows/Android 条件分支、DPAPI、AWT 托盘或移动端构建逻辑。
-- 桌面 JVM 默认限制为 `-Xms32m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`（`package.sh` 同步），默认使用 Skia 软件渲染与 JavaFX 软件管线（可用 `SKIKO_RENDER_API=OPENGL` 覆盖）；Coil 内存缓存上限 64 MiB，Node 子进程使用 `--optimize-for-size --max-old-space-size=256`。调整这些参数后重新运行测试并测量常驻内存。
+- 桌面 JVM 默认限制为 `-Xms32m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`（`package.sh` 同步），默认使用 OpenGL 加速；软件渲染在设置页切换，会使用 Skia/JavaFX 软件管线并通过 `LocalAnimationsEnabled` 禁用动画（也可用 `SKIKO_RENDER_API` 覆盖）。Coil 内存缓存上限 64 MiB，Node 子进程使用 `--optimize-for-size --max-old-space-size=256`。调整这些参数后重新运行测试并测量常驻内存。
 - Kotlin：4 空格缩进；类/接口 PascalCase，函数/变量 camelCase，Compose `@Composable` 函数 PascalCase。
 - JavaScript：2 空格缩进、单引号、分号、ESM `.mjs` 与 CommonJS `.cjs` 后缀。
 - 注释解释不明显的约束与原因，不写与代码重复的说明。

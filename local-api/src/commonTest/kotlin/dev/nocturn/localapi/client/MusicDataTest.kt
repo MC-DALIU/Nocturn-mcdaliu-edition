@@ -195,10 +195,12 @@ class MusicDataTest {
         withApi({ route, body ->
             assertEquals("login/status", route)
             assertEquals("saved-session", body["cookie"]?.jsonPrimitive?.content)
-            if (calls++ == 0) """{"data":{"code":200,"profile":{"userId":123,"nickname":"Listener"}}}"""
+            if (calls++ == 0) """{"data":{"code":200,"profile":{"userId":123,"nickname":"Listener","vipType":11}}}"""
             else """{"code":301}"""
         }) { api ->
-            assertEquals(123, api.restoreSession("saved-session").profile?.id)
+            val profile = api.restoreSession("saved-session").profile
+            assertEquals(123, profile?.id)
+            assertEquals(11, profile?.vipLevel)
             assertFalse(api.restoreSession("saved-session").isLoggedIn)
             assertEquals(2, calls)
         }

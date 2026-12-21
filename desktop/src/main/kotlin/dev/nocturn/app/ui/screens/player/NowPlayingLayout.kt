@@ -5,6 +5,8 @@ package dev.nocturn.app.ui.screens.player
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Spring
@@ -100,6 +102,7 @@ import dev.nocturn.app.data.model.Song
 import dev.nocturn.app.ui.components.GeneratedCover
 import dev.nocturn.app.ui.components.LikeButton
 import dev.nocturn.app.ui.components.rememberHaptics
+import dev.nocturn.app.ui.util.LocalAnimationsEnabled
 
 @Suppress("ModifierParameter") // Apply sheet drag to the header and cover, leaving lyrics scrollable.
 @Composable
@@ -118,6 +121,7 @@ internal fun NowPlayingLayout(
     immersion: LyricsImmersion,
     modifier: Modifier = Modifier,
 ) {
+    val animationsEnabled = LocalAnimationsEnabled.current
     var rootTop by remember { mutableFloatStateOf(0f) }
     var lyricsBodyTop by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     // Returning from the hidden lyrics controls must reserve the dock before the shared cover
@@ -167,7 +171,8 @@ internal fun NowPlayingLayout(
                 val snapReveal = snapDockLayout && !hidden
                 val lowerInset = animateDpAsState(
                     targetValue = if (hidden || (landscape && showLyrics)) 0.dp else bottomInset,
-                    animationSpec = if (snapReveal) snap() else tween(if (hidden) 400 else 300, easing = ImmersionEasing),
+                    animationSpec = if (!animationsEnabled || snapReveal) snap()
+                    else tween(if (hidden) 400 else 300, easing = ImmersionEasing),
                     label = "player-bottom-inset",
                 )
                 val bottomPadding = Modifier.layout { measurable, constraints ->
@@ -235,16 +240,17 @@ internal fun NowPlayingLayout(
                             )
                             AnimatedVisibility(
                                 visible = !hidden,
-                                enter = if (snapDockLayout) {
+                                enter = if (!animationsEnabled) EnterTransition.None else if (snapDockLayout) {
                                     fadeIn(tween(240)) +
                                         slideInVertically(tween(300, easing = ImmersionEasing)) { it }
                                 } else {
                                     expandHorizontally(tween(300, easing = ImmersionEasing), expandFrom = Alignment.End) +
                                         fadeIn(tween(240)) + slideInVertically(tween(300, easing = ImmersionEasing)) { it }
                                 },
-                                exit = shrinkHorizontally(tween(400, easing = ImmersionEasing), shrinkTowards = Alignment.End) +
-                                    fadeOut(tween(240, delayMillis = 40)) +
-                                    slideOutVertically(tween(360, delayMillis = 40, easing = ImmersionEasing)) { it },
+                                exit = if (!animationsEnabled) ExitTransition.None else
+                                    shrinkHorizontally(tween(400, easing = ImmersionEasing), shrinkTowards = Alignment.End) +
+                                        fadeOut(tween(240, delayMillis = 40)) +
+                                        slideOutVertically(tween(360, delayMillis = 40, easing = ImmersionEasing)) { it },
                             ) {
                                 Row {
                                     Spacer(Modifier.width(24.dp))
@@ -280,7 +286,8 @@ internal fun NowPlayingLayout(
                             } else {
                                 scrollStageHeight
                             },
-                            animationSpec = if (snapReveal) snap() else tween(if (hidden) 400 else 300, easing = ImmersionEasing),
+                            animationSpec = if (!animationsEnabled || snapReveal) snap()
+                            else tween(if (hidden) 400 else 300, easing = ImmersionEasing),
                             label = "immersive-scroll-stage-height",
                         )
                         val sectionGap = if (compact) 8.dp else 16.dp
@@ -325,16 +332,17 @@ internal fun NowPlayingLayout(
                             )
                             AnimatedVisibility(
                                 visible = !hidden,
-                                enter = if (snapDockLayout) {
+                                enter = if (!animationsEnabled) EnterTransition.None else if (snapDockLayout) {
                                     fadeIn(tween(240)) +
                                         slideInVertically(tween(300, easing = ImmersionEasing)) { it }
                                 } else {
                                     expandVertically(tween(300, easing = ImmersionEasing), expandFrom = Alignment.Top) +
                                         fadeIn(tween(240)) + slideInVertically(tween(300, easing = ImmersionEasing)) { it }
                                 },
-                                exit = shrinkVertically(tween(400, easing = ImmersionEasing), shrinkTowards = Alignment.Top) +
-                                    fadeOut(tween(240, delayMillis = 40)) +
-                                    slideOutVertically(tween(360, delayMillis = 40, easing = ImmersionEasing)) { it },
+                                exit = if (!animationsEnabled) ExitTransition.None else
+                                    shrinkVertically(tween(400, easing = ImmersionEasing), shrinkTowards = Alignment.Top) +
+                                        fadeOut(tween(240, delayMillis = 40)) +
+                                        slideOutVertically(tween(360, delayMillis = 40, easing = ImmersionEasing)) { it },
                             ) {
                                 Column(Modifier.then(controlsActivity).padding(top = sectionGap)) {
                                     controls(compact, !compact)
@@ -374,6 +382,7 @@ private fun SinglePaneLyrics(
     featherHeight: Dp = 0.dp,
     onBodyTopChange: (Float) -> Unit,
 ) {
+    val animationsEnabled = LocalAnimationsEnabled.current
     Column(Modifier.fillMaxSize().padding(top = if (compact) 4.dp else 12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().then(dismissDrag),
@@ -407,8 +416,10 @@ private fun SinglePaneLyrics(
             Box(Modifier.align(Alignment.BottomCenter)) {
                 androidx.compose.animation.AnimatedVisibility(
                     visible = hidden,
-                    enter = fadeIn(tween(400, easing = ImmersionEasing)),
-                    exit = fadeOut(tween(300, easing = ImmersionEasing)),
+                    enter = if (animationsEnabled) fadeIn(tween(400, easing = ImmersionEasing))
+                    else EnterTransition.None,
+                    exit = if (animationsEnabled) fadeOut(tween(300, easing = ImmersionEasing))
+                    else ExitTransition.None,
                 ) {
                     Spacer(
                         Modifier.fillMaxWidth().height(48.dp)
@@ -483,16 +494,21 @@ private fun PlayerLyricsPane(
     captionActivity: Modifier = Modifier,
     rendererModifier: Modifier = Modifier,
 ) {
+    val animationsEnabled = LocalAnimationsEnabled.current
     Box(modifier) {
         lyrics(rendererModifier)
         if (captions != null) {
             AnimatedVisibility(
                 visible = !hidden,
                 modifier = Modifier.align(Alignment.BottomEnd),
-                enter = fadeIn(tween(220, delayMillis = 80)) +
-                    slideInVertically(tween(220, delayMillis = 80, easing = ImmersionEasing)) { it },
-                exit = fadeOut(tween(200)) +
-                    slideOutVertically(tween(280, easing = ImmersionEasing)) { it * 2 },
+                enter = if (animationsEnabled) {
+                    fadeIn(tween(220, delayMillis = 80)) +
+                        slideInVertically(tween(220, delayMillis = 80, easing = ImmersionEasing)) { it }
+                } else EnterTransition.None,
+                exit = if (animationsEnabled) {
+                    fadeOut(tween(200)) +
+                        slideOutVertically(tween(280, easing = ImmersionEasing)) { it * 2 }
+                } else ExitTransition.None,
             ) {
                 Surface(
                     modifier = Modifier.then(captionActivity).testTag("player-caption-actions"),
@@ -541,9 +557,10 @@ private fun PlayerStage(
     cover: @Composable () -> Unit,
     lyrics: @Composable () -> Unit,
 ) {
-    val effects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-    val size = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+    val animationsEnabled = LocalAnimationsEnabled.current
+    val effects = if (animationsEnabled) MaterialTheme.motionScheme.fastEffectsSpec<Float>() else snap()
+    val spatial = if (animationsEnabled) MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>() else snap()
+    val size = if (animationsEnabled) MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>() else snap()
     val travel = with(LocalDensity.current) { 16.dp.roundToPx() }
     SharedTransitionLayout(modifier) {
         AnimatedContent(
@@ -613,16 +630,17 @@ internal fun PlayerArtwork(
     onClick: (() -> Unit)?,
 ) {
     val haptics = rememberHaptics()
+    val animationsEnabled = LocalAnimationsEnabled.current
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight, 440.dp)
         val shape = RoundedCornerShape(percent = 10)
         // A lightly under-damped spatial spring makes play/pause feel alive without being noisy.
         val playbackScale by animateFloatAsState(
             targetValue = if (playing || buffering || thumbnail) 1f else 0.96f,
-            animationSpec = spring(
+            animationSpec = if (animationsEnabled) spring(
                 dampingRatio = 0.68f,
                 stiffness = Spring.StiffnessMediumLow,
-            ),
+            ) else snap(),
             label = "artwork-playback-scale",
         )
         val shadow = with(LocalDensity.current) { if (thumbnail) 0f else 4.dp.toPx() }
@@ -683,7 +701,8 @@ internal fun PlayerSongDetails(
     compact: Boolean,
     onMore: (() -> Unit)? = null,
 ) {
-    val effects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val animationsEnabled = LocalAnimationsEnabled.current
+    val effects = if (animationsEnabled) MaterialTheme.motionScheme.fastEffectsSpec<Float>() else snap()
     Row(
         modifier = Modifier.fillMaxWidth().testTag("player-track-details"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

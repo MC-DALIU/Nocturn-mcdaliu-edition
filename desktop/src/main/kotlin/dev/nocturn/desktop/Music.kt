@@ -1,5 +1,7 @@
 package dev.nocturn.desktop
 
+import dev.nocturn.app.data.model.FreeListenClaimResult
+import dev.nocturn.app.data.model.FreeListenRights
 import dev.nocturn.localapi.client.*
 import kotlinx.serialization.json.*
 import androidx.compose.runtime.*
@@ -67,6 +69,8 @@ internal fun parseSource(response: JsonObject): AudioSource? {
 
 internal data class Playlist(val id: Long, val name: String, val cover: String?, val subtitle: String = "")
 
+internal data class LikedPage(val tracks: List<Track>, val nextOffset: Int?)
+
 internal fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
 internal fun JsonObject.objects(key: String) = (get(key) as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
 internal fun JsonObject.payload() = get("data") as? JsonObject ?: this
@@ -86,28 +90,33 @@ internal fun JsonObject.playlists(key: String) = success().objects(key).mapNotNu
 
 internal class Music(
     private val sessions: SessionStore? = null,
+    private val guestSessions: SessionStore? = null,
     private val start: suspend () -> LocalApiClient,
 ) {
-    constructor(start: suspend () -> LocalApiClient) : this(null, start)
+    constructor(start: suspend () -> LocalApiClient) : this(null, null, start)
 
     private var cookie: String? = null
+    private var guestCookie: String? = null
     var profile by mutableStateOf<AccountProfile?>(null)
         private set
 
     var sessionSaved by mutableStateOf(false)
         private set
     private var accountRevision = 0
+    private var likedPlaylistIdCache: Long? = null
 
     fun logout(): Boolean {
         accountRevision++
         cookie = null
         profile = null
         sessionSaved = false
+        likedPlaylistIdCache = null
         return runCatching { sessions?.clear() }.isSuccess
     }
 
     suspend fun restore(validate: suspend (String) -> AccountProfile? = { start().restoreSession(it).profile }): Boolean {
         val revision = accountRevision
+        likedPlaylistIdCache = null
         val saved = withContext(Dispatchers.IO) { sessions?.read() } ?: return false
         val account = validate(saved)
         currentCoroutineContext().ensureActive()
@@ -148,6 +157,7 @@ internal class Music(
             }
             cookie = session
             profile = account
+            likedPlaylistIdCache = null
         }
         return result.state
     }
@@ -165,7 +175,11 @@ internal class Music(
         return start().request(LocalApiEndpoint.Personalized, buildJsonObject { put("limit", 12) }).playlists("result")
     }
 
-    suspend fun library() = start().userPlaylists(requireNotNull(profile).id, cookie = cookie).playlists("playlist")
+    suspend fun library(): List<Playlist> {
+        val body = start().userPlaylists(requireNotNull(profile).id, page = ApiPage(200, 0), cookie = cookie)
+        findLikedPlaylistId(body)?.let { likedPlaylistIdCache = it }
+        return body.playlists("playlist")
+    }
 
     suspend fun playlist(id: Long, offset: Int) = start().playlistSongPage(id, ApiPage(100, offset), cookie)
 
@@ -208,40 +222,37 @@ internal class Music(
         return likedIds(session, uid).toSet()
     }
 
-    /** Loads the signed-in account's NetEase "liked songs" playlist in liked order. */
-    suspend fun likedSongs(): List<Track> {
+    private suspend fun likedPlaylistId(session: String, uid: Long): Long? {
+        likedPlaylistIdCache?.let { return it }
+        val body = start().userPlaylists(uid, page = ApiPage(200, 0), cookie = session)
+        return findLikedPlaylistId(body)?.also { likedPlaylistIdCache = it }
+    }
+
+    /**
+     * Loads one page of the signed-in account's "liked songs" playlist using the same
+     * playlistSongPage path as ordinary playlist cards. The full liked list is not fetched
+     * up front; each next page is requested explicitly by the UI.
+     */
+    suspend fun likedSongsPage(offset: Int = 0): LikedPage {
+        require(offset >= 0) { "Liked page offset cannot be negative." }
         val session = cookie ?: error("Not signed in to NetEase Cloud Music")
         val uid = profile?.id ?: error("Not signed in to NetEase Cloud Music")
-        val api = start()
-        val playlistId = findLikedPlaylistId(
-            api.userPlaylists(uid, page = ApiPage(200, 0), cookie = session),
-        )
+        val playlistId = likedPlaylistId(session, uid)
         if (playlistId != null) {
             // The special playlist's track order is the account's real liked order. The likelist
             // endpoint returns ids in a different order, so don't sort it locally.
-            val tracks = mutableListOf<Track>()
-            var offset = 0
-            while (offset <= 100_000) {
-                val body = api.request(LocalApiEndpoint.PlaylistTrackAll, buildJsonObject {
-                    put("id", playlistId.toString())
-                    put("limit", 200)
-                    put("offset", offset)
-                    put("cookie", session)
-                })
-                body.success()
-                val songs = (body["songs"] as? JsonArray).orEmpty()
-                if (songs.isEmpty()) break
-                tracks += songs.mapNotNull { element ->
-                    (element as? JsonObject)?.let(Song::fromJson)?.let(Track::online)
-                }
-                if (songs.size < 200) break
-                offset += songs.size
-            }
-            return tracks.distinctBy { it.key }
+            val page = start().playlistSongPage(playlistId, ApiPage(100, offset), session)
+            return LikedPage(page.songs.map(Track::online), page.nextOffset)
         }
         // Fallback for accounts without the special playlist: build tracks from likelist ids.
+        if (offset > 0) return LikedPage(emptyList(), null)
+        return LikedPage(likedSongsFallback(session, uid), null)
+    }
+
+    private suspend fun likedSongsFallback(session: String, uid: Long): List<Track> {
         val ids = likedIds(session, uid)
         if (ids.isEmpty()) return emptyList()
+        val api = start()
         val byId = mutableMapOf<Long, Song>()
         for (chunk in ids.chunked(200)) {
             val body = api.request(LocalApiEndpoint.SongDetail, buildJsonObject {
@@ -266,6 +277,47 @@ internal class Music(
         return liked
     }
 
+    suspend fun freeListenRights(): FreeListenRights {
+        val body = start().adListeningRights(freeListenCookie())
+        return parseFreeListenRights(body)
+    }
+
+    suspend fun claimFreeListen(): FreeListenClaimResult {
+        val session = freeListenCookie() ?: error("Unable to create a guest session")
+        val api = start()
+        runCatching { api.registerCheckToken(refresh = true) }
+        var body = api.adListeningRightsGain(cookie = session)
+        if (cookie == null && body.string("code")?.toIntOrNull() == 301) {
+            guestCookie = null
+            runCatching { guestSessions?.clear() }
+            val refreshed = freeListenCookie(refresh = true) ?: return parseFreeListenClaim(body)
+            runCatching { api.registerCheckToken(refresh = true) }
+            body = api.adListeningRightsGain(cookie = refreshed)
+        }
+        return parseFreeListenClaim(body)
+    }
+
+    private suspend fun freeListenCookie(refresh: Boolean = false): String? {
+        cookie?.let { return it }
+        if (!refresh) {
+            guestCookie?.let { return it }
+            val saved = withContext(Dispatchers.IO) {
+                runCatching { guestSessions?.read() }.getOrNull()
+            }
+            if (!saved.isNullOrBlank()) {
+                guestCookie = saved
+                return saved
+            }
+        }
+        return runCatching {
+            val value = start().guestLogin().string("cookie")?.takeIf { it.isNotBlank() }
+                ?: return@runCatching null
+            guestCookie = value
+            withContext(Dispatchers.IO) { runCatching { guestSessions?.save(value) } }
+            value
+        }.getOrNull()
+    }
+
     suspend fun source(track: Track): AudioSource? {
         track.file?.let { return AudioSource(it.toURI()) }
         return parseSource(start().songUrl(requireNotNull(track.id), cookie = cookie))
@@ -282,4 +334,55 @@ internal class Music(
         }
         return lines.filter { it.text.isNotBlank() }
     }
+}
+
+internal fun parseFreeListenRights(body: JsonObject): FreeListenRights {
+    val data = body["data"] as? JsonObject ?: body
+    val remainingMs = data.string("rightsRemainingTime")?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+    val endTimeMs = data.string("rightsEndTime")?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+    val coverToday = data.string("rightsCoverToday")?.toBooleanStrictOrNull() ?: false
+    val upperLimit = data.string("rightsUpperLimit")?.toBooleanStrictOrNull() ?: false
+    val status = data.string("status").orEmpty()
+    val rawTitle = data.string("title")?.trim().orEmpty()
+    val title = when {
+        rawTitle.isEmpty() || rawTitle.contains("看视频") || rawTitle.contains("免费听") -> "免费听"
+        else -> rawTitle
+    }
+    val vipInfoContent = data.string("vipInfoContent").orEmpty()
+        .replace("看视频免费听歌", "免费听")
+        .replace("看视频免费听", "免费听")
+    val rawActionTitle = (data["cardContent"] as? JsonObject)?.string("actionTitle")?.trim().orEmpty()
+    val actionTitle = when {
+        rawActionTitle.isEmpty() || rawActionTitle.contains("30分钟") -> "领取 30 分钟"
+        rawActionTitle.contains("看视频") -> "免费听"
+        else -> rawActionTitle
+    }
+    return FreeListenRights(
+        remainingMs = remainingMs,
+        endTimeMs = endTimeMs,
+        coverToday = coverToday,
+        upperLimit = upperLimit,
+        status = status,
+        title = title,
+        vipInfoContent = vipInfoContent,
+        actionTitle = actionTitle,
+    )
+}
+
+internal fun parseFreeListenClaim(body: JsonObject): FreeListenClaimResult {
+    val data = body["data"] as? JsonObject ?: body
+    val gainFlag = data.string("gainFlag")?.toBooleanStrictOrNull()
+        ?: (body.string("code")?.toIntOrNull() == 200)
+    val showContent = (data.string("showContent") ?: body.string("message")
+        ?: (if (gainFlag) "领取成功" else "领取失败"))
+        .replace("看视频免费听歌", "免费听")
+        .replace("看视频免费听", "免费听")
+    val gainRightsDuration = data.string("gainRightsDuration")?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+    val upperLimit = data.string("rightsUpperLimit")?.toBooleanStrictOrNull() ?: false
+    return FreeListenClaimResult(
+        success = gainFlag,
+        message = showContent,
+        durationMs = gainRightsDuration,
+        upperLimit = upperLimit,
+    )
 }

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import dev.nocturn.app.data.model.Song
 import dev.nocturn.app.ui.util.resolvedImageUrl
+import dev.nocturn.app.ui.util.LocalAnimationsEnabled
 import java.net.URI
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +66,7 @@ private const val DesktopArtworkRevealMillis = 360
 internal fun rememberPlayerArtworkState(song: Song?): PlayerArtworkState {
     val fallbackSeed = MaterialTheme.colorScheme.primary
     val state = remember { PlayerArtworkState() }
+    val animationsEnabled = LocalAnimationsEnabled.current
 
     LaunchedEffect(song?.id, song?.cover) {
         val currentSong = song
@@ -80,7 +82,7 @@ internal fun rememberPlayerArtworkState(song: Song?): PlayerArtworkState {
 
         // Start fetching before the exit motion so cached or fast covers feel immediate.
         val loading = async { loadDesktopArtwork(currentSong.cover) }
-        if (current != null) {
+        if (current != null && animationsEnabled) {
             coroutineScope {
                 launch {
                     state.scale.animateTo(
@@ -100,7 +102,7 @@ internal fun rememberPlayerArtworkState(song: Song?): PlayerArtworkState {
         val image = loading.await()
         coroutineContext.ensureActive()
         state.presentation = PlayerArtworkPresentation(key, image, fallbackSeed)
-        if (current != null) {
+        if (current != null && animationsEnabled) {
             state.scale.snapTo(DesktopArtworkEnterScale)
             state.alpha.snapTo(0f)
             coroutineScope {

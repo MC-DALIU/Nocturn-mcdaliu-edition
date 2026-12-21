@@ -1,6 +1,7 @@
 package dev.nocturn.desktop
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.nocturn.app.ui.components.SongListDensity as Density
 import dev.nocturn.app.ui.theme.NocturnText
+import dev.nocturn.app.ui.util.LocalAnimationsEnabled
 import kotlinx.coroutines.launch
 
 @Composable
@@ -64,9 +66,21 @@ internal fun TrackList(ui: DesktopState) {
             it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
         }
     }
-    val more = if (detail != null) ui.playlistOffset else if (section == Destination.Search) ui.searchOffset else null
+    val more = when {
+        detail != null -> ui.playlistOffset
+        section == Destination.Search -> ui.searchOffset
+        section == Destination.Liked -> ui.likedOffset
+        else -> null
+    }
     fun loadMore() {
-        if (more == null) ui.refresh() else if (detail != null) ui.open(detail, more) else ui.search(ui.submitted, more)
+        if (more == null) {
+            ui.refresh()
+        } else when {
+            detail != null -> ui.open(detail, more)
+            section == Destination.Search -> ui.search(ui.submitted, more)
+            section == Destination.Liked -> ui.loadLiked(more)
+            else -> ui.refresh()
+        }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = if (maxWidth >= Density.pairThreshold * LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 1
@@ -228,17 +242,26 @@ internal fun SongMenu(
 @Composable
 internal fun QueueOverlay(ui: DesktopState) {
     val queue = ui.player.queue
-    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
-    val effects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    AnimatedVisibility(ui.queueOpen, enter = fadeIn(effects), exit = fadeOut(effects)) {
+    val animationsEnabled = LocalAnimationsEnabled.current
+    val spatial = if (animationsEnabled) {
+        MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+    } else snap()
+    val effects = if (animationsEnabled) MaterialTheme.motionScheme.fastEffectsSpec<Float>() else snap()
+    AnimatedVisibility(
+        ui.queueOpen,
+        enter = if (animationsEnabled) fadeIn(effects) else EnterTransition.None,
+        exit = if (animationsEnabled) fadeOut(effects) else ExitTransition.None,
+    ) {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
                 .clickable(onClickLabel = "关闭队列") { ui.queueOpen = false })
             Surface(
                 modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(412.dp)
-                    .animateEnterExit(
-                        enter = slideInHorizontally(spatial) { it },
-                        exit = slideOutHorizontally(spatial) { it },
+                    .then(
+                        if (animationsEnabled) Modifier.animateEnterExit(
+                            enter = slideInHorizontally(spatial) { it },
+                            exit = slideOutHorizontally(spatial) { it },
+                        ) else Modifier,
                     ),
                 color = MaterialTheme.colorScheme.surfaceContainer,
             ) {
@@ -252,7 +275,12 @@ internal fun QueueOverlay(ui: DesktopState) {
                     }
                     if (current >= 0) {
                         TextButton(
-                            onClick = { scope.launch { scroll.animateScrollToItem(current) } },
+                            onClick = {
+                                scope.launch {
+                                    if (animationsEnabled) scroll.animateScrollToItem(current)
+                                    else scroll.scrollToItem(current)
+                                }
+                            },
                             modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
                         ) {
                             Icon(Icons.Outlined.MyLocation, null)
@@ -263,7 +291,10 @@ internal fun QueueOverlay(ui: DesktopState) {
                     if (queue.isEmpty()) Text("从歌单或搜索结果播放歌曲后，队列会显示在这里。", Modifier.padding(20.dp))
                     LazyColumn(Modifier.fillMaxSize(), state = scroll) {
                         itemsIndexed(queue, key = { _, track -> track.key }) { index, track ->
-                            SongRow(ui, track, queue, Modifier.fillMaxWidth().animateItem(), index + 1, queue = true)
+                            SongRow(ui, track, queue,
+                                if (animationsEnabled) Modifier.fillMaxWidth().animateItem()
+                                else Modifier.fillMaxWidth(),
+                                index + 1, queue = true)
                         }
                     }
                 }

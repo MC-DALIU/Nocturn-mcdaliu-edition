@@ -163,13 +163,13 @@ PY
 chmod 0755 -- "$skiko_stage/$SKIKO_LIBRARY"
 
 icon_png=""
-step 'Rendering icon'
-if python3 "$script_dir/linux/render-icon.py" \
-        "$script_dir/linux/ic_launcher_foreground.xml" \
-        "$build/Nocturn.svg" "$build/Nocturn.png"; then
+step 'Preparing icon'
+icon_source="$script_dir/linux/Nocturn-app-icon.png"
+if [ -f "$icon_source" ]; then
+    cp -- "$icon_source" "$build/Nocturn.png"
     icon_png="$build/Nocturn.png"
 else
-    warn 'Icon not rendered (needs rsvg-convert, ImageMagick, or python3); packaging without --icon.'
+    warn "Missing $icon_source; packaging without --icon."
 fi
 
 media_libs="$build/linux-media-libs"
@@ -210,8 +210,8 @@ jpackage_args=(
     --java-options '-XX:ActiveProcessorCount=2'
     --java-options '-XX:+UseSerialGC'
     --java-options '-XX:TieredStopAtLevel=1'
-    --java-options '-Dskiko.renderApi=SOFTWARE'
-    --java-options '-Dprism.order=sw'
+    --java-options '-Dskiko.renderApi=OPENGL'
+    --java-options '-Dprism.order=es2'
     --java-options '-Dskiko.library.path=$APPDIR/../../app/skiko'
     --jlink-options '--strip-debug --no-man-pages --no-header-files'
 )

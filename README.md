@@ -6,6 +6,10 @@
 </p>
 
 <p align="center">
+  <img src="docs/images/logo.png" alt="Nocturn MC-DALIU Edition Logo" width="180" />
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Linux-x86__64-FCC624?style=flat&logo=linux&logoColor=black" alt="Linux x86_64" />
   <img src="https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?style=flat&logo=kotlin&logoColor=white" alt="Kotlin 2.4.21" />
   <img src="https://img.shields.io/badge/UI-Compose%20Desktop-4285F4?style=flat" alt="Compose Desktop" />
@@ -33,7 +37,7 @@ Nocturn MC-DALIU Edition 是基于 [XSong1205/Nocturn](https://github.com/XSong1
 
 - **发现与搜索**：每日推荐、新歌推荐、歌单、排行榜、歌手与专辑、关键词搜索、播放队列。
 - **在线与本地播放**：网易云账号登录、在线歌曲播放、本地 MP3 / WAV / M4A 文件，以及同目录同名 UTF-8 `.lrc` 歌词。
-- **账号与喜欢**：二维码登录、账号喜欢歌单（顺序与网易云官方一致）、在线歌曲爱心同步；未登录时给出明确提示。
+- **账号与喜欢**：二维码登录、自动加载并圆形裁切网易云账号头像、账号喜欢歌单（顺序与网易云官方一致）、在线歌曲爱心同步；未登录时给出明确提示。
 - **流体歌词**：YRC 逐字高亮与 LRC 逐行回退、译文与音译开关、点击歌词跳转、手动浏览后恢复跟随。
 - **Linux 桌面集成**：
   - 原生 StatusNotifierItem + DBusMenu 托盘；关闭主窗口仅隐藏，音乐与托盘继续运行。
@@ -42,7 +46,9 @@ Nocturn MC-DALIU Edition 是基于 [XSong1205/Nocturn](https://github.com/XSong1
   - JavaFX Media 缺少兼容 FFmpeg 时自动准备内置运行库。
 - **播放状态记忆**：退出时保存当前歌曲、队列、进度、音量、静音、倍速与循环模式；再次启动恢复队列、曲目和进度，但始终处于暂停状态，点击播放后从保存位置继续。
 - **感知音量**：界面 0–100% 采用 36 dB 对数曲线映射，底部播放条与全屏播放器直接显示百分比。
-- **低内存默认配置**：默认使用 Skia/JavaFX 软件渲染、Serial GC、受限的 JVM/Node 堆和 64 MiB Coil 图片缓存，避免加载 Mesa/LLVM 图形栈；需要 GPU 动画性能时可通过 `SKIKO_RENDER_API=OPENGL` 切换。
+- **持久歌曲缓存**：在线歌曲下载后保存在数据目录，默认上限 512 MB；超过上限时淘汰最久未使用的条目，可在设置页调整上限或手动清除缓存。
+- **渲染与内存**：默认启用 OpenGL 加速；可在设置页切换为软件渲染，软件渲染会自动禁用动画效果以降低卡顿。仍保留 Serial GC、受限的 JVM/Node 堆和 64 MiB Coil 图片缓存。
+- **设置与关于**：设置页支持切换软件渲染 / OpenGL（重启生效）、打开播放设置、清理图片缓存，并查看版本、许可证与项目链接。
 - **自包含打包**：`desktop/package.sh` 生成包含 Java 运行时、Skiko、Node 与 LocalAPI 资源的 Linux 免安装镜像。
 
 ## 全屏播放与歌词
@@ -84,9 +90,8 @@ Node.js LocalAPI (local-api-node/dist)
 - JDK 21（含 `jpackage`；可通过 `JAVA_HOME` 指定）
 - Node.js 18+ 与 npm
 - python3
-- 运行依赖：GTK 3、X11 / XWayland、GStreamer 1.0 音频组件；默认使用软件渲染，只有设置 `SKIKO_RENDER_API=OPENGL` 时才需要 OpenGL 图形栈
+- 运行依赖：GTK 3、X11 / XWayland、OpenGL、GStreamer 1.0 音频组件；切换到软件渲染时不依赖 OpenGL 动画性能
 - JavaFX Media 在 Linux 上使用 ALSA 输出；需要可用的 ALSA 默认设备（例如 `pipewire-alsa` 或 PulseAudio 的 ALSA 插件，或在 `~/.asoundrc` 中将默认 PCM 指向 `pipewire`）
-- 可选：`rsvg-convert` 或 ImageMagick（用于渲染应用图标）
 
 ## 构建与运行
 

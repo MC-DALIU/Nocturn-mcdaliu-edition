@@ -5,6 +5,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.test.assertFalse
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -113,6 +116,26 @@ class PlaybackStoreTest {
             assertEquals(11L, player.current?.id)
             assertEquals(42_000L, player.positionMs)
             assertEquals(PlayMode.Loop, player.mode)
+            assertFalse(player.playing)
+        } finally {
+            player.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun restoreLoadsLocalLyricsWhileStayingPaused() = runBlocking {
+        val audio = temporary.newFile("restore.wav")
+        temporary.newFile("restore.lrc").writeText("[00:01.00]第一行\n[00:03.00]第二行")
+        val track = Track.local(audio)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val player = DesktopPlayer(scope, Music { error("unexpected network") }, {}) { emptyList() }
+        try {
+            player.restorePlayback(PlaybackState(queue = listOf(track), current = track, positionMs = 1000))
+            withTimeout(3_000) {
+                while (player.lyrics == null) delay(10)
+            }
+            assertEquals(listOf("第一行", "第二行"), player.lyrics?.lines?.map { it.text })
             assertFalse(player.playing)
         } finally {
             player.close()

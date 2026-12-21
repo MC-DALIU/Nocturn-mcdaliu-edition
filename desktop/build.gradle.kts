@@ -38,8 +38,8 @@ application {
         "-XX:ActiveProcessorCount=2",
         "-XX:+UseSerialGC",
         "-XX:TieredStopAtLevel=1",
-        "-Dskiko.renderApi=SOFTWARE",
-        "-Dprism.order=sw",
+        "-Dskiko.renderApi=OPENGL",
+        "-Dprism.order=es2",
     )
 }
 

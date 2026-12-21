@@ -3,12 +3,15 @@
 package dev.nocturn.app.ui.screens.player
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.stopScroll
@@ -65,6 +68,7 @@ import com.mocharealm.accompanist.lyrics.ui.composable.list.LyricsScrollChain
 import com.mocharealm.accompanist.lyrics.ui.composable.list.rememberLyricsLazyListState
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDotsDefaults
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeLyricsView
+import dev.nocturn.app.ui.util.LocalAnimationsEnabled
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsAnchor
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsFade
 import dev.nocturn.app.data.model.LyricLine
@@ -130,8 +134,9 @@ internal fun LyricsView(
         lyrics.isEmpty -> LyricsStage.Empty
         else -> LyricsStage.Content
     }
-    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val animationsEnabled = LocalAnimationsEnabled.current
+    val spatial = if (animationsEnabled) MaterialTheme.motionScheme.defaultSpatialSpec<Float>() else snap()
+    val effects = if (animationsEnabled) MaterialTheme.motionScheme.defaultEffectsSpec<Float>() else snap()
 
     AnimatedContent(
         targetState = currentStage,
@@ -193,6 +198,7 @@ private fun LyricsRenderer(
     scrubbing: Boolean,
     modifier: Modifier,
 ) {
+    val animationsEnabled = LocalAnimationsEnabled.current
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val currentLineIndex by remember(lyrics, position) {
@@ -273,13 +279,15 @@ private fun LyricsRenderer(
             bottomFade = LyricsFade.Fraction(if (compact) 0.10f else 0.18f),
             itemSpacing = if (compact) 12.dp else 22.dp,
             keepAliveZone = 24.dp,
-            scrollAnimationSpec = LineScrollAnimation,
-            scrollChain = if (scrubbing || isBackward) null else LineScrollChain,
+            scrollAnimationSpec = if (animationsEnabled) LineScrollAnimation else snap(),
+            scrollChain = if (!animationsEnabled || scrubbing || isBackward) null else LineScrollChain,
             autoScrollResumeDelayMillis = 3_500,
         )
         androidx.compose.animation.AnimatedVisibility(
             visible = listState.isManualScrolling,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+            enter = if (animationsEnabled) fadeIn() else EnterTransition.None,
+            exit = if (animationsEnabled) fadeOut() else ExitTransition.None,
         ) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 TextButton(

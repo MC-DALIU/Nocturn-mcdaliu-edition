@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.nocturn.app.ui.theme.NocturnText
+import dev.nocturn.app.ui.util.LocalAnimationsEnabled
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -130,7 +132,15 @@ private fun LikeAction(liked: Boolean, onLike: () -> Unit) {
 @Composable
 private fun LyricsButton(open: Boolean, enabled: Boolean, onClick: () -> Unit) {
     FilledTonalIconToggleButton(checked = open, enabled = enabled, onCheckedChange = { onClick() },
-        modifier = Modifier.size(48.dp)) {
+        modifier = Modifier.size(48.dp),
+        colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        )) {
         Icon(if (open) Icons.Filled.Lyrics else Icons.Outlined.Lyrics, if (open) "收起歌词" else "显示歌词")
     }
 }
@@ -170,8 +180,12 @@ internal fun ModeMenu(player: DesktopPlayer) {
 
 @Composable
 private fun TrackSummary(player: DesktopPlayer, wide: Boolean, modifier: Modifier) {
-    Crossfade(player.current, modifier = modifier, label = "track-summary") { track ->
-        TrackLabel(track, wide, player.trial)
+    if (LocalAnimationsEnabled.current) {
+        Crossfade(player.current, modifier = modifier, label = "track-summary") { track ->
+            TrackLabel(track, wide, player.trial)
+        }
+    } else {
+        Box(modifier) { TrackLabel(player.current, wide, player.trial) }
     }
 }
 

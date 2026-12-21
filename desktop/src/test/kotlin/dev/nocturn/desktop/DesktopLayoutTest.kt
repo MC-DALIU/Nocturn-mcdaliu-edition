@@ -86,4 +86,27 @@ class DesktopLayoutTest {
             library.close()
         }
     }
+
+    @Test
+    fun rendersSettingsPageWithoutNetwork() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val library = LibraryStore(File(temporary.root, "settings-library.json")) { error("library write failed") }
+        val ui = DesktopState(scope, Music { error("unexpected network") }, library) {}
+        ui.selected = Destination.Settings
+        ui.library.save(ui.library.data.copy(freeListenEntryUnlocked = true))
+        val scene = ImageComposeScene(1100, 900) { DesktopShell(ui, remember { SnackbarHostState() }) }
+        try {
+            scene.render(0L).use { image ->
+                requireNotNull(image.encodeToData()).use { png ->
+                    assertTrue(png.bytes.isNotEmpty())
+                    File("build/screenshots").apply { mkdirs() }.resolve("settings.png").writeBytes(png.bytes)
+                }
+            }
+        } finally {
+            scene.close()
+            ui.player.close()
+            scope.cancel()
+            library.close()
+        }
+    }
 }

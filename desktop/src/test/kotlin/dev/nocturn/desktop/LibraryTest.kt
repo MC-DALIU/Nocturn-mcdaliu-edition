@@ -43,6 +43,27 @@ class LibraryTest {
     }
 
     @Test
+    fun desktopPreferencesPersistRendererAndFreeListenState() {
+        assertEquals(RENDER_MODE_OPENGL, LibraryData().renderMode)
+        assertEquals(512, LibraryData().cacheLimitMb)
+        val file = File(temporary.root, "preferences.json")
+        LibraryStore(file) { error("write failed") }.use {
+            it.save(
+                it.data.copy(
+                    renderMode = RENDER_MODE_OPENGL,
+                    freeListenEntryUnlocked = true,
+                    autoClaimFreeListen = true,
+                ),
+            )
+        }
+        LibraryStore(file) { error("read failed") }.use {
+            assertEquals(RENDER_MODE_OPENGL, it.data.renderMode)
+            assertTrue(it.data.freeListenEntryUnlocked)
+            assertTrue(it.data.autoClaimFreeListen)
+        }
+    }
+
+    @Test
     fun chartAndRecommendationResponsesSharePlaylistParsing() {
         val response = Json.parseToJsonElement("""
             {"code":200,"list":[{"id":"42","name":"榜单","updateFrequency":"每天更新","coverImgUrl":"http://example.org/art"},

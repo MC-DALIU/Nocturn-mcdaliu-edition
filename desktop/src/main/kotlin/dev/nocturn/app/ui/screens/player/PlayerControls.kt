@@ -5,6 +5,7 @@ package dev.nocturn.app.ui.screens.player
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -66,6 +67,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.nocturn.app.ui.util.LocalAnimationsEnabled
 import dev.nocturn.app.ui.components.rememberHaptics
 import dev.nocturn.app.ui.theme.NocturnText
 import dev.nocturn.app.ui.util.formatDuration
@@ -196,6 +198,7 @@ private fun PlayerLyricsAction(checked: Boolean, onCheckedChange: (Boolean) -> U
 private fun PlayerPrimaryButton(playing: Boolean, compact: Boolean, onClick: () -> Unit) {
     val haptics = rememberHaptics()
     val colors = MaterialTheme.colorScheme
+    val animationsEnabled = LocalAnimationsEnabled.current
     val interactionSource = remember { MutableInteractionSource() }
     val height = if (compact) 56.dp else 72.dp
     val width = if (compact) 56.dp else 88.dp
@@ -203,12 +206,12 @@ private fun PlayerPrimaryButton(playing: Boolean, compact: Boolean, onClick: () 
     // re-key on every changing corner value made press and play/pause spring fight each other.
     val corner by animateDpAsState(
         targetValue = if (playing) height / 3 else height / 2,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        animationSpec = if (animationsEnabled) MaterialTheme.motionScheme.defaultSpatialSpec() else snap(),
         label = "play-pause-corner",
     )
     val shape = RoundedCornerShape(corner)
-    val effects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val spatial = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val effects = if (animationsEnabled) MaterialTheme.motionScheme.fastEffectsSpec<Float>() else snap()
+    val spatial = if (animationsEnabled) MaterialTheme.motionScheme.fastSpatialSpec<Float>() else snap()
     Box(
         modifier = Modifier
             .size(width, height)
@@ -285,6 +288,7 @@ private fun PlayerProgressSection(
     onSeekCommit: () -> Unit,
 ) {
     val haptics = rememberHaptics()
+    val animationsEnabled = LocalAnimationsEnabled.current
     val sliderState = rememberSliderState().apply { value = progress }
     val canSeek = durationMs > 0L
     val isWavy = playing && !buffering && !seeking && canSeek
@@ -298,7 +302,7 @@ private fun PlayerProgressSection(
     val wavyTrackColors = sliderColors.copy(activeTrackColor = Color.Transparent)
     val positionColor by animateColorAsState(
         targetValue = if (seeking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = if (animationsEnabled) MaterialTheme.motionScheme.fastEffectsSpec() else snap(),
         label = "seek-position-color",
     )
     val positionLabel: @Composable () -> Unit = {

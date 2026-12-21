@@ -14,9 +14,17 @@ internal data class LibraryData(
     val local: List<Track> = emptyList(),
     val searches: List<String> = emptyList(),
     val dark: Boolean = true,
+    val renderMode: String = RENDER_MODE_OPENGL,
+    val freeListenEntryUnlocked: Boolean = false,
+    val autoClaimFreeListen: Boolean = false,
+    val cacheLimitMb: Int = 512,
 ) {
     fun encode() = buildJsonObject {
         put("dark", dark)
+        put("renderMode", renderMode)
+        put("freeListenEntryUnlocked", freeListenEntryUnlocked)
+        put("autoClaimFreeListen", autoClaimFreeListen)
+        put("cacheLimitMb", cacheLimitMb)
         put("searches", JsonArray(searches.map(::JsonPrimitive)))
         fun encodeTracks(items: List<Track>) = JsonArray(items.map { track ->
             buildJsonObject {
@@ -47,10 +55,19 @@ internal data class LibraryData(
             }.distinctBy { it.key }
             return LibraryData(tracks("liked"), tracks("recent"), tracks("local"),
                 (data["searches"] as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull },
-                data.string("dark") != "false")
+                data.string("dark") != "false",
+                data.string("renderMode")?.uppercase()?.takeIf {
+                    it == RENDER_MODE_SOFTWARE || it == RENDER_MODE_OPENGL
+                } ?: RENDER_MODE_OPENGL,
+                data.string("freeListenEntryUnlocked")?.toBooleanStrictOrNull() ?: false,
+                data.string("autoClaimFreeListen")?.toBooleanStrictOrNull() ?: false,
+                data.string("cacheLimitMb")?.toIntOrNull()?.coerceIn(128, 8192) ?: 512)
         }
     }
 }
+
+internal const val RENDER_MODE_SOFTWARE = "SOFTWARE"
+internal const val RENDER_MODE_OPENGL = "OPENGL"
 
 // Serialize snapshots on one writer. No authentication state or stream addresses enter this file.
 internal class LibraryStore(

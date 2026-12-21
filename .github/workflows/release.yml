@@ -44,7 +44,7 @@ jobs:
       - name: Install Linux Packaging Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends librsvg2-bin libarchive-tools zstd xvfb
+          sudo apt-get install -y --no-install-recommends libarchive-tools zstd xvfb
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4

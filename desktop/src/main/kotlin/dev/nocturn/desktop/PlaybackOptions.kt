@@ -1,6 +1,10 @@
 package dev.nocturn.desktop
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -8,9 +12,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.nocturn.app.ui.util.LocalAnimationsEnabled
 
 @Composable
 internal fun PlaybackOptions(player: DesktopPlayer, dismiss: () -> Unit) {
+    val animationsEnabled = LocalAnimationsEnabled.current
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text("播放设置") },
@@ -32,7 +38,11 @@ internal fun PlaybackOptions(player: DesktopPlayer, dismiss: () -> Unit) {
                         OptionChip("播完本首", player.stopAtEnd) { player.sleepAfterSong() }
                     }
                 }
-                AnimatedVisibility(player.stopAtEnd || player.sleepSeconds > 0) {
+                AnimatedVisibility(
+                    visible = player.stopAtEnd || player.sleepSeconds > 0,
+                    enter = if (animationsEnabled) fadeIn() else EnterTransition.None,
+                    exit = if (animationsEnabled) fadeOut() else ExitTransition.None,
+                ) {
                     TextButton(onClick = player::cancelSleep) {
                         Text(if (player.stopAtEnd) "取消定时" else "取消定时 · 剩余 ${formatDuration(player.sleepSeconds * 1000L)}")
                     }

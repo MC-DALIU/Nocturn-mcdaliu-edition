@@ -4,7 +4,7 @@ Nocturn MC-DALIU Edition 使用 Compose Desktop 绘制界面、JavaFX Media 播�
 
 ## 运行与打包
 
-前置条件：Linux x86_64、JDK 21（含 `jpackage`）、x64 Node.js 18+ 与 npm、python3。首次构建需要联网下载 Gradle 依赖；运行界面需要 GTK 3、X11（Wayland 下通过 XWayland）与 GStreamer 1.0 音频组件。默认使用 Skia/JavaFX 软件渲染；设置 `SKIKO_RENDER_API=OPENGL` 时还需要可用的 OpenGL 图形栈。
+前置条件：Linux x86_64、JDK 21（含 `jpackage`）、x64 Node.js 18+ 与 npm、python3。首次构建需要联网下载 Gradle 依赖；运行界面需要 GTK 3、X11（Wayland 下通过 XWayland）、OpenGL 与 GStreamer 1.0 音频组件。默认使用 OpenGL 加速；可在设置页切换为软件渲染，软件渲染会自动禁用动画效果。
 
 在仓库根目录：
 
@@ -28,7 +28,9 @@ JavaFX 21 的 Linux Media 后端只识别 FFmpeg `libavcodec` 54–60。宿主�
 
 应用使用感知音量：界面 0–100% 通过 36 dB 对数曲线映射为音频增益（50% 约 −18 dB，100% 为满幅），底部播放条与全屏播放器音量区直接显示百分比（静音为 0%）。
 
-内存方面，桌面 JVM 默认使用 `-Xms32m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`，并默认使用 Skia 软件渲染与 JavaFX 软件管线，以避免加载 Mesa/LLVM 图形栈；Coil 图片内存缓存上限为 64 MiB，Node 子进程使用 `--optimize-for-size --max-old-space-size=256`。如果更看重 GPU 动画性能，可在启动前设置 `SKIKO_RENDER_API=OPENGL` 切回 OpenGL 渲染。Compose/Skia、JavaFX 与 Node 的原生内存仍占基础常驻内存的主要部分；如果长时间使用后内存持续上涨而不是稳定在固定区间，再检查原生位图缓存与 JavaFX Media 资源。
+内存方面，桌面 JVM 默认使用 `-Xms32m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`；Coil 图片内存缓存上限为 64 MiB，Node 子进程使用 `--optimize-for-size --max-old-space-size=256`。渲染默认使用 OpenGL 加速；在设置页选择软件渲染后需要重启，届时会使用 Skia/JavaFX 软件管线并自动禁用动画效果。也可在启动前设置 `SKIKO_RENDER_API=SOFTWARE` 强制软件渲染。Compose/Skia、JavaFX 与 Node 的原生内存仍占基础常驻内存的主要部分；如果长时间使用后内存持续上涨而不是稳定在固定区间，再检查原生位图缓存与 JavaFX Media 资源。
+
+设置页提供渲染模式切换（软件渲染 / OpenGL，重启生效）、播放设置、图片缓存清理，以及版本、许可证与仓库链接。
 
 ## 数据与登录
 
@@ -37,6 +39,7 @@ JavaFX 21 的 Linux Media 后端只识别 FFmpeg `libavcodec` 54–60。宿主�
 - `library.json`：本地音乐、喜欢、最近播放与设置。
 - `playback.json`：当前歌曲、队列、进度、音量、静音、倍速与循环模式。下次启动恢复状态时保持暂停，不自动开始播放；点击播放后从保存的进度继续。
 - `session.enc` / `session.enc.key`：AES-256-GCM 加密的登录会话，均限制为当前用户读写（0600），不依赖 keyring 守护进程。请勿分享数据目录。
+- `cache/audio/`：在线歌曲的持久音频缓存；`cache/coil/` 为图片缓存。默认总缓存上限 512 MB，可在设置页调整或清除。
 
 在线音频会缓存到临时文件再播放，单曲上限 128 MiB。打开本地音乐支持多选 MP3、WAV、M4A；同目录同名 UTF-8 `.lrc` 会自动载入。
 

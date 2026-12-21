@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import java.io.File
 import java.nio.file.Files
 import kotlin.math.roundToInt
 
@@ -25,6 +26,7 @@ internal class DesktopPlayer(
     private val scope: CoroutineScope,
     private val music: Music,
     private val notify: (String) -> Unit,
+    private val audioCache: AudioCache? = null,
     private val initialTracks: () -> List<Track>,
 ) : AutoCloseable {
     var onPlayRequest: () -> Unit = {}
@@ -33,6 +35,7 @@ internal class DesktopPlayer(
     private var pendingNext: Track? = null
     private val audio = DesktopAudio()
     private var playback: Job? = null
+    private var lyricsJob: Job? = null
     var active by mutableStateOf(false)
         private set
     var queue by mutableStateOf(emptyList<Track>())
@@ -167,6 +170,8 @@ internal class DesktopPlayer(
     fun restorePlayback(state: PlaybackState) {
         playback?.cancel()
         playback = null
+        lyricsJob?.cancel()
+        lyricsJob = null
         audio.stop()
         pendingNext = null
         active = false
@@ -186,6 +191,7 @@ internal class DesktopPlayer(
         resumePositionMs = state.positionMs.coerceIn(0L, duration)
         progress = AudioProgress(resumePositionMs, restoredTrack?.durationMs ?: 0L, false)
         audio.setVolume(if (muted) 0f else level)
+        if (restoredTrack != null) lyricsJob = loadLyrics(restoredTrack)
     }
 
     /** One mouse-wheel notch equals one volume percentage point. */
@@ -239,6 +245,8 @@ internal class DesktopPlayer(
             play(queue[index.mod(queue.size)], queue)
         } else {
             playback?.cancel()
+            lyricsJob?.cancel()
+            lyricsJob = null
             audio.stop()
             cancelSleep()
             current = null
@@ -259,6 +267,8 @@ internal class DesktopPlayer(
         resumePositionMs = 0L
         onPlayRequest()
         playback?.cancel()
+        lyricsJob?.cancel()
+        lyricsJob = null
         audio.stop()
         active = false
         pendingSeekMs = startAt
@@ -304,28 +314,41 @@ internal class DesktopPlayer(
                 return@launch
             }
             trial = source.trial
-            val temporary = if (source.uri.scheme == "https") {
-                val suffix = if (source.uri.path.endsWith(".m4a", ignoreCase = true)) ".m4a" else ".mp3"
-                val file = try {
-                    Files.createTempFile("nocturn-audio-${ProcessHandle.current().pid()}-", suffix)
-                } catch (_: java.io.IOException) {
-                    failed("无法写入音频缓存，请检查目录权限和可用空间")
-                    return@launch
+            var playbackFile: File? = null
+            var temporary: java.nio.file.Path? = null
+            if (source.uri.scheme == "https") {
+                val cached = audioCache?.lookup(track, source.trial, source.uri)
+                if (cached != null) {
+                    playbackFile = cached
+                } else {
+                    val suffix = if (source.uri.path.endsWith(".m4a", ignoreCase = true)) ".m4a" else ".mp3"
+                    val file = try {
+                        Files.createTempFile("nocturn-audio-${ProcessHandle.current().pid()}-", suffix)
+                    } catch (_: java.io.IOException) {
+                        failed("无法写入音频缓存，请检查目录权限和可用空间")
+                        return@launch
+                    }
+                    try {
+                        preparePlaybackFile(source.uri, file)
+                        ensureActive()
+                        val stored = audioCache?.store(track, source.trial, source.uri, file.toFile())
+                        if (stored != null) {
+                            playbackFile = stored
+                        } else {
+                            playbackFile = file.toFile()
+                            temporary = file
+                        }
+                    } catch (failure: Exception) {
+                        if (!file.toFile().delete()) file.toFile().deleteOnExit()
+                        if (failure is CancellationException) throw failure
+                        ensureActive()
+                        failed("无法加载音频，请检查网络和可用空间后重试")
+                        return@launch
+                    }
                 }
-                try {
-                    preparePlaybackFile(source.uri, file)
-                    ensureActive()
-                    file
-                } catch (failure: Exception) {
-                    if (!file.toFile().delete()) file.toFile().deleteOnExit()
-                    if (failure is CancellationException) throw failure
-                    ensureActive()
-                    failed("无法加载音频，请检查网络和可用空间后重试")
-                    return@launch
-                }
-            } else null
+            }
             audio.play(
-                temporary?.toUri() ?: source.uri, if (muted) 0f else volume,
+                playbackFile?.toURI() ?: source.uri, if (muted) 0f else volume,
                 temporaryFile = temporary,
                 speed = speed,
                 onUpdate = {
@@ -364,6 +387,18 @@ internal class DesktopPlayer(
     override fun close() {
         cancelSleep()
         playback?.cancel()
+        lyricsJob?.cancel()
         audio.close()
+    }
+
+    private fun loadLyrics(track: Track): Job = scope.launch {
+        val loaded = try {
+            music.lyrics(track).toPlayerLyrics()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            Lyrics.EMPTY
+        }
+        if (current?.key == track.key) lyrics = loaded
     }
 }

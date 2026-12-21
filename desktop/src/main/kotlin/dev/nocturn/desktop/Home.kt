@@ -17,6 +17,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.nocturn.app.ui.util.LocalAnimationsEnabled
 import kotlinx.coroutines.launch
 
 @Composable
@@ -82,6 +83,7 @@ internal fun Section(title: String) {
 internal fun Shelf(section: Int, items: List<Playlist>, ui: DesktopState, featured: Boolean = false) {
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val animationsEnabled = LocalAnimationsEnabled.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = 12.dp
         val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.45f)
@@ -136,11 +138,21 @@ internal fun Shelf(section: Int, items: List<Playlist>, ui: DesktopState, featur
             }
         }
         if (state.canScrollBackward) FilledTonalIconButton(
-            { scope.launch { state.animateScrollToItem((state.firstVisibleItemIndex - slots).coerceAtLeast(0)) } },
+            {
+                scope.launch {
+                    val target = (state.firstVisibleItemIndex - slots).coerceAtLeast(0)
+                    if (animationsEnabled) state.animateScrollToItem(target) else state.scrollToItem(target)
+                }
+            },
             Modifier.align(Alignment.CenterStart).size(48.dp),
         ) { Icon(Icons.Outlined.ChevronLeft, "向左浏览") }
         if (state.canScrollForward) FilledTonalIconButton(
-            { scope.launch { state.animateScrollToItem(minOf(state.firstVisibleItemIndex + slots, items.lastIndex)) } },
+            {
+                scope.launch {
+                    val target = minOf(state.firstVisibleItemIndex + slots, items.lastIndex)
+                    if (animationsEnabled) state.animateScrollToItem(target) else state.scrollToItem(target)
+                }
+            },
             Modifier.align(Alignment.CenterEnd).size(48.dp),
         ) { Icon(Icons.Outlined.ChevronRight, "向右浏览") }
     }
@@ -157,7 +169,8 @@ internal fun MyLibrary(ui: DesktopState) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(MaterialTheme.shapes.large)
                 .background(colors.primaryContainer).padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.AccountCircle, null, Modifier.size(54.dp), tint = colors.onPrimaryContainer)
+                    AccountAvatar(profile?.avatarUrl, profile?.nickname, 54.dp,
+                        fallbackTint = colors.onPrimaryContainer)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(profile?.nickname ?: "我的音乐", color = colors.onPrimaryContainer,
                             style = MaterialTheme.typography.headlineSmall)

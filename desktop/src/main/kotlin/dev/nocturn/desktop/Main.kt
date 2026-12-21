@@ -3,6 +3,8 @@
 package dev.nocturn.desktop
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
@@ -25,8 +27,11 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
+import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
+import dev.nocturn.app.data.model.FreeListenRights
 import dev.nocturn.app.ui.theme.*
+import dev.nocturn.app.ui.util.LocalAnimationsEnabled
 import dev.nocturn.localapi.client.LocalApiException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.CancellationException
@@ -44,8 +49,11 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.GraphicsEnvironment
 import kotlin.math.roundToInt
+import okio.Path.Companion.toOkioPath
 
 fun main() {
+    installShutdownWatchdog()
+    applyRendererPreference()
     val uiScale = detectDesktopUiScale()
     application {
         val appScope = this
@@ -80,11 +88,38 @@ fun main() {
                 mainWindow.value = window
                 window.minimumSize = Dimension((500f * uiScale).roundToInt(), (450f * uiScale).roundToInt())
             }
-            CompositionLocalProvider(LocalDensity provides Density(uiScale, fontScale = 1f)) {
+            CompositionLocalProvider(
+                LocalDensity provides Density(uiScale, fontScale = 1f),
+                LocalAnimationsEnabled provides !isSoftwareRendering(),
+            ) {
                 NocturnDesktop(window, shortcuts, appScope, showMainWindow)
             }
         }
     }
+}
+
+private fun applyRendererPreference() {
+    val mode = runCatching {
+        val file = java.io.File(desktopDataFolder(), "library.json")
+        if (file.isFile) LibraryData.decode(file.readText()).renderMode else RENDER_MODE_OPENGL
+    }.getOrDefault(RENDER_MODE_OPENGL)
+    if (mode == RENDER_MODE_OPENGL) {
+        System.setProperty("skiko.renderApi", "OPENGL")
+        System.setProperty("prism.order", "es2")
+    } else {
+        System.setProperty("skiko.renderApi", "SOFTWARE")
+        System.setProperty("prism.order", "sw")
+    }
+}
+
+/** Material motion with every finite effect collapsed to an instant change. */
+private object InstantMotionScheme : MotionScheme {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = snap()
 }
 
 // A window can receive shortcuts even after the search field has relinquished focus.
@@ -103,6 +138,7 @@ internal enum class Destination(val label: String, val icon: ImageVector) {
     Recent("最近播放", Icons.Outlined.History),
     Local("本地音乐", Icons.Outlined.FolderOpen),
     Queue("播放队列", Icons.AutoMirrored.Outlined.QueueMusic),
+    Settings("设置", Icons.Outlined.Settings),
 }
 
 internal class SongPage {
@@ -156,12 +192,15 @@ internal class DesktopState(
     val scope: CoroutineScope,
     val music: Music,
     val library: LibraryStore,
+    val dataDir: String = desktopDataFolder(),
     val notify: (String) -> Unit,
 ) {
     val discovery = SongPage()
     val results = SongPage()
     val detail = SongPage()
     val liked = SongPage()
+    var likedOffset by mutableStateOf<Int?>(null)
+        private set
     val lists = Destination.entries.associateWith { LazyListState() }
     val detailScroll = LazyListState()
     var selected by mutableStateOf(Destination.Home)
@@ -190,7 +229,16 @@ internal class DesktopState(
     private val likeRequests = mutableSetOf<Long>()
     var likedIds by mutableStateOf(emptySet<Long>())
         private set
-    val player = DesktopPlayer(scope, music, notify) { tracks }.apply {
+    var showFreeListenDialog by mutableStateOf(false)
+    var freeListenRights by mutableStateOf<FreeListenRights?>(null)
+    var freeListenLoading by mutableStateOf(false)
+        private set
+    private var aboutLogoTaps = 0
+    private var freeListenMonitor: Job? = null
+    val audioCache = AudioCache(java.io.File(dataDir, "cache/audio")) {
+        library.data.cacheLimitMb.toLong() * 1024L * 1024L
+    }
+    val player = DesktopPlayer(scope, music, notify, audioCache) { tracks }.apply {
         onPlayed = library::played
         onPlayRequest = { playListRequest?.cancel() }
     }
@@ -237,12 +285,126 @@ internal class DesktopState(
     fun liked(track: Track): Boolean =
         track.id?.let { it in likedIds } ?: library.data.liked.any { it.key == track.key }
 
-    fun loadLiked() {
+    fun loadLiked(offset: Int = 0) {
         if (music.profile == null) {
             liked.clear()
+            likedOffset = null
             return
         }
-        liked.load(scope, music::likedSongs)
+        if (offset == 0) likedOffset = null
+        liked.load(scope) {
+            val page = music.likedSongsPage(offset)
+            currentCoroutineContext().ensureActive()
+            likedOffset = page.nextOffset
+            if (offset == 0) page.tracks else (liked.tracks + page.tracks).distinctBy { it.key }
+        }
+    }
+
+    fun onAboutLogoTap() {
+        if (library.data.freeListenEntryUnlocked) return
+        aboutLogoTaps++
+        if (aboutLogoTaps < 5) return
+        aboutLogoTaps = 0
+        library.save(library.data.copy(freeListenEntryUnlocked = true))
+        openFreeListenDialog()
+    }
+
+    fun openFreeListenDialog() {
+        showFreeListenDialog = true
+        refreshFreeListenRights()
+    }
+
+    fun refreshFreeListenRights() {
+        scope.launch {
+            freeListenLoading = true
+            try {
+                freeListenRights = music.freeListenRights()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The remaining-time lookup is optional; claiming can still be attempted.
+            } finally {
+                freeListenLoading = false
+            }
+        }
+    }
+
+    fun claimFreeListen() {
+        if (freeListenLoading) return
+        scope.launch {
+            freeListenLoading = true
+            try {
+                val result = music.claimFreeListen()
+                if (result.success) {
+                    freeListenRights = runCatching { music.freeListenRights() }.getOrNull() ?: freeListenRights
+                    notify("已领取免费听时长")
+                } else {
+                    notify(result.message.ifBlank { "领取失败，请稍后再试" })
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                notify("领取失败，请稍后再试")
+            } finally {
+                freeListenLoading = false
+            }
+        }
+    }
+
+    fun setAutoClaimFreeListen(enabled: Boolean) {
+        library.save(library.data.copy(autoClaimFreeListen = enabled))
+        if (enabled) {
+            scope.launch { checkAndAutoClaimFreeListen(isStartup = true) }
+        } else {
+            freeListenMonitor?.cancel()
+        }
+    }
+
+    fun setCacheLimitMb(limitMb: Int) {
+        val limit = limitMb.coerceIn(128, 8192)
+        library.save(library.data.copy(cacheLimitMb = limit))
+        audioCache.enforceLimit()
+    }
+
+    fun clearCache() {
+        audioCache.clear()
+        java.io.File(dataDir, "cache").deleteRecursively()
+    }
+
+    private suspend fun checkAndAutoClaimFreeListen(isStartup: Boolean) {
+        if (!library.data.autoClaimFreeListen) return
+        if ((music.profile?.vipLevel ?: 0) > 0) return
+        try {
+            val rights = music.freeListenRights()
+            freeListenRights = rights
+            val shouldClaim = isStartup || rights.remainingMs <= 15 * 60 * 1000L
+            if (shouldClaim && !rights.upperLimit) {
+                val result = music.claimFreeListen()
+                if (result.success) {
+                    freeListenRights = runCatching { music.freeListenRights() }.getOrNull() ?: rights
+                    notify("已自动领取免费听时长")
+                } else if (!isStartup) {
+                    notify("未能自动领取免费听时长")
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (!isStartup) notify("未能自动领取免费听时长")
+        }
+    }
+
+    fun startFreeListenMonitor() {
+        freeListenMonitor?.cancel()
+        if (!library.data.autoClaimFreeListen) return
+        freeListenMonitor = scope.launch {
+            delay(2_000)
+            checkAndAutoClaimFreeListen(isStartup = true)
+            while (isActive) {
+                delay(5 * 60 * 1000L)
+                checkAndAutoClaimFreeListen(isStartup = false)
+            }
+        }
     }
 
     fun navigate(target: Destination) {
@@ -357,9 +519,11 @@ internal class DesktopState(
             } else {
                 likedIds = emptySet()
                 liked.clear()
+                likedOffset = null
             }
         }
         if (music.profile != null && selected == Destination.Liked && playlist == null) loadLiked()
+        startFreeListenMonitor()
     }
 
     fun signOut() {
@@ -367,8 +531,12 @@ internal class DesktopState(
         if (!music.logout()) notify("已退出，但无法清除本地登录记录，请检查目录权限")
         likedIds = emptySet()
         liked.clear()
+        likedOffset = null
         mine = emptyList()
         recommended = emptyList()
+        freeListenMonitor?.cancel()
+        freeListenRights = null
+        showFreeListenDialog = false
         navigate(Destination.Mine)
         results.clear()
         submitted = ""
@@ -409,11 +577,18 @@ private fun NocturnDesktop(
     appScope: ApplicationScope,
     showMainWindow: () -> Unit,
 ) {
+    val dataFolder = remember { desktopDataFolder() }
     setSingletonImageLoaderFactory { context ->
         ImageLoader.Builder(context)
             .memoryCache {
                 MemoryCache.Builder()
                     .maxSizeBytes(64L * 1024 * 1024)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(java.io.File(dataFolder, "cache/coil").toOkioPath())
+                    .maxSizeBytes(256L * 1024 * 1024)
                     .build()
             }
             .build()
@@ -427,10 +602,6 @@ private fun NocturnDesktop(
             snackbar.showSnackbar(message, withDismissAction = true)
         }
     }
-    val dataFolder = remember {
-        System.getenv("NOCTURN_LIBRARY_DIR") ?: System.getProperty("nocturn.dataDir")
-            ?: nocturnDataRoot().toString()
-    }
     val library = remember {
         LibraryStore(java.io.File(dataFolder, "library.json")) { notify("无法读写本地音乐库") }
     }
@@ -440,7 +611,8 @@ private fun NocturnDesktop(
     var playbackReady by remember { mutableStateOf(false) }
     val ui = remember {
         val sessions = createSessionStore(java.nio.file.Path.of(dataFolder, "session.enc"))
-        DesktopState(scope, Music(sessions, runtime::start), library, ::notify)
+        val guestSessions = createSessionStore(java.nio.file.Path.of(dataFolder, "guest.enc"))
+        DesktopState(scope, Music(sessions, guestSessions, runtime::start), library, dataFolder, ::notify)
     }
     MprisBridge(ui.player, showMainWindow)
     appScope.DesktopTray(ui, showMainWindow)
@@ -571,9 +743,11 @@ internal fun DesktopShell(ui: DesktopState, snackbar: SnackbarHostState) {
     val liked = current?.let(ui::liked) == true
     val like: () -> Unit = { if (current != null) ui.like(current) }
     val queue = { ui.queueOpen = !ui.queueOpen }
+    val animationsEnabled = LocalAnimationsEnabled.current
     MaterialExpressiveTheme(
         colorScheme = if (ui.library.data.dark) M3eDarkColors else M3eLightColors,
-        typography = NocturnTypography, shapes = NocturnShapes, motionScheme = MotionScheme.expressive(),
+        typography = NocturnTypography, shapes = NocturnShapes,
+        motionScheme = if (animationsEnabled) MotionScheme.expressive() else InstantMotionScheme,
     ) {
         Surface(Modifier.fillMaxSize()) {
             Box {
@@ -608,22 +782,31 @@ internal fun DesktopShell(ui: DesktopState, snackbar: SnackbarHostState) {
                                         ui.playlist != null -> TrackList(ui)
                                         ui.selected == Destination.Home -> Home(ui)
                                         ui.selected == Destination.Mine -> MyLibrary(ui)
+                                        ui.selected == Destination.Settings -> SettingsScreen(ui)
                                         ui.selected == Destination.Search && ui.submitted.isEmpty() -> SearchSuggestions(ui)
                                         else -> TrackList(ui)
                                     }
                                 }
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = wide && lyrics,
-                                    enter = expandHorizontally(expandFrom = Alignment.End) + fadeIn(),
-                                    exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
+                                    enter = if (animationsEnabled) {
+                                        expandHorizontally(expandFrom = Alignment.End) + fadeIn()
+                                    } else EnterTransition.None,
+                                    exit = if (animationsEnabled) {
+                                        shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut()
+                                    } else ExitTransition.None,
                                 ) {
                                     Lyrics(player, Modifier.width(320.dp)) { ui.lyrics = false }
                                 }
                             }
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = !wide && lyrics,
-                                enter = slideInHorizontally { it } + fadeIn(),
-                                exit = slideOutHorizontally { it } + fadeOut(),
+                                enter = if (animationsEnabled) {
+                                    slideInHorizontally { it } + fadeIn()
+                                } else EnterTransition.None,
+                                exit = if (animationsEnabled) {
+                                    slideOutHorizontally { it } + fadeOut()
+                                } else ExitTransition.None,
                             ) {
                                 Lyrics(player, Modifier.fillMaxSize()) { ui.lyrics = false }
                             }
@@ -639,6 +822,15 @@ internal fun DesktopShell(ui: DesktopState, snackbar: SnackbarHostState) {
         }
         if (ui.help) ShortcutDialog { ui.help = false }
         if (ui.login) LoginDialog(ui)
+        if (ui.showFreeListenDialog) FreeListenDialog(
+            visible = true,
+            rights = ui.freeListenRights,
+            isLoading = ui.freeListenLoading,
+            autoClaim = ui.library.data.autoClaimFreeListen,
+            onAutoClaimChange = ui::setAutoClaimFreeListen,
+            onClaim = ui::claimFreeListen,
+            onDismiss = { ui.showFreeListenDialog = false },
+        )
     }
 }
 
