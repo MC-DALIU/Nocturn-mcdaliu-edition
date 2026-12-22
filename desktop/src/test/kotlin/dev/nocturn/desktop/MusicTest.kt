@@ -1,7 +1,13 @@
 package dev.nocturn.desktop
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -69,5 +75,34 @@ class MusicTest {
         assertFalse(page.loading)
         assertNull(page.error)
         assertEquals(recent, page.tracks.single())
+    }
+
+    @Test
+    fun incrementalPagesArePublishedAsTheyArrive() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val page = SongPage()
+        val offsets = mutableListOf<Int>()
+        val publishedSizes = mutableListOf<Int>()
+        try {
+            page.loadIncremental(
+                scope = scope,
+                fetch = { offset ->
+                    offsets += offset
+                    when (offset) {
+                        0 -> TrackPage(listOf(Track("第一首", "歌手", id = 1L)), 100)
+                        else -> TrackPage(listOf(Track("第二首", "歌手", id = 2L)), null)
+                    }
+                },
+                onPage = { _, updated -> publishedSizes += updated.size },
+            )
+            withTimeout(3_000) {
+                while (page.loading || page.tracks.size < 2) delay(10)
+            }
+            assertEquals(listOf(0, 100), offsets)
+            assertEquals(listOf(1, 2), publishedSizes)
+            assertEquals(listOf(1L, 2L), page.tracks.map { it.id })
+        } finally {
+            scope.cancel()
+        }
     }
 }

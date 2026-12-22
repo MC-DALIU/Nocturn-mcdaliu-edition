@@ -257,6 +257,13 @@ internal class DesktopPlayer(
         }
     }
 
+    /** Extend a still-unmodified queue when an auto-paged list appends its next page. */
+    fun extendQueueIfPrefix(previous: List<Track>, updated: List<Track>) {
+        if (previous.isNotEmpty() && queue == previous && updated.size > previous.size) {
+            queue = updated
+        }
+    }
+
     fun play(track: Track, tracks: List<Track>) {
         val startAt = if (track.key == current?.key) {
             val duration = track.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE

@@ -144,6 +144,11 @@ internal enum class Destination(val label: String, val icon: ImageVector) {
     Settings("设置", Icons.Outlined.Settings),
 }
 
+internal data class TrackPage(
+    val tracks: List<Track>,
+    val nextOffset: Int?,
+)
+
 internal class SongPage {
     var tracks by mutableStateOf(emptyList<Track>())
         private set
@@ -173,6 +178,52 @@ internal class SongPage {
                 val items = fetch()
                 ensureActive()
                 tracks = items
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                ensureActive()
+                error = when {
+                    failure is LocalApiException && failure.code.startsWith("UPSTREAM") -> "音乐服务暂时不可用，请检查网络后重试"
+                    failure is ServiceStorageException -> "本地音乐服务无法写入数据，请将 Nocturn 解压到可写目录后重试"
+                    failure is IllegalStateException -> "无法连接本地音乐服务，仍可打开本地文件"
+                    else -> "歌曲加载失败，请稍后重试"
+                }
+            } finally {
+                if (isActive) loading = false
+            }
+        }
+    }
+
+    /**
+     * Loads pages from [startOffset] in order. Each page is published immediately, so the
+     * first page is visible while later pages continue in the same coroutine. [onPage] receives
+     * the previous and updated lists so callers can extend an already-playing queue safely.
+     */
+    fun loadIncremental(
+        scope: CoroutineScope,
+        startOffset: Int = 0,
+        fetch: suspend (Int) -> TrackPage,
+        onPage: (previous: List<Track>, updated: List<Track>) -> Unit = { _, _ -> },
+    ) {
+        request?.cancel()
+        loading = true
+        error = null
+        if (startOffset == 0) tracks = emptyList()
+        request = scope.launch {
+            var offset = startOffset
+            try {
+                while (isActive) {
+                    val page = fetch(offset)
+                    ensureActive()
+                    val previous = tracks
+                    val updated = if (offset == 0) page.tracks
+                    else (previous + page.tracks).distinctBy { it.key }
+                    tracks = updated
+                    onPage(previous, updated)
+                    val next = page.nextOffset
+                    if (next == null || next <= offset) break
+                    offset = next
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -229,6 +280,7 @@ internal class DesktopState(
     private var shelves: Job? = null
     var loadingCard by mutableStateOf<Long?>(null)
     private var playListRequest: Job? = null
+    private var queueExtensionJob: Job? = null
     private val likeRequests = mutableSetOf<Long>()
     var likedIds by mutableStateOf(emptySet<Long>())
         private set
@@ -295,12 +347,18 @@ internal class DesktopState(
             return
         }
         if (offset == 0) likedOffset = null
-        liked.load(scope) {
-            val page = music.likedSongsPage(offset)
-            currentCoroutineContext().ensureActive()
-            likedOffset = page.nextOffset
-            if (offset == 0) page.tracks else (liked.tracks + page.tracks).distinctBy { it.key }
-        }
+        liked.loadIncremental(
+            scope = scope,
+            startOffset = offset,
+            fetch = { currentOffset ->
+                likedOffset = currentOffset
+                val page = music.likedSongsPage(currentOffset)
+                currentCoroutineContext().ensureActive()
+                likedOffset = page.nextOffset
+                TrackPage(page.tracks, page.nextOffset)
+            },
+            onPage = { previous, updated -> player.extendQueueIfPrefix(previous, updated) },
+        )
     }
 
     fun onAboutLogoTap() {
@@ -459,18 +517,24 @@ internal class DesktopState(
             filter = ""
             scope.launch { detailScroll.scrollToItem(0) }
         }
-        detail.load(scope) {
-            when (item.id) {
-                DAILY -> music.daily()
-                NEW -> discovery.tracks.ifEmpty { music.discover() }
-                else -> {
-                    val page = music.playlist(item.id, offset)
-                    currentCoroutineContext().ensureActive()
-                    playlistOffset = page.nextOffset
-                    (detail.tracks + page.songs.map { Track.online(it) }).distinctBy { it.key }
-                }
+        if (item.id == DAILY || item.id == NEW) {
+            detail.load(scope) {
+                if (item.id == DAILY) music.daily() else discovery.tracks.ifEmpty { music.discover() }
             }
+            return
         }
+        detail.loadIncremental(
+            scope = scope,
+            startOffset = offset,
+            fetch = { currentOffset ->
+                playlistOffset = currentOffset
+                val page = music.playlist(item.id, currentOffset)
+                currentCoroutineContext().ensureActive()
+                playlistOffset = page.nextOffset
+                TrackPage(page.songs.map { Track.online(it) }, page.nextOffset)
+            },
+            onPage = { previous, updated -> player.extendQueueIfPrefix(previous, updated) },
+        )
     }
 
     fun playCard(item: Playlist) {
@@ -479,23 +543,60 @@ internal class DesktopState(
             return
         }
         playListRequest?.cancel()
+        queueExtensionJob?.cancel()
         playListRequest = scope.launch {
             loadingCard = item.id
             try {
-                val tracks = when (item.id) {
-                    DAILY -> music.daily()
-                    NEW -> discovery.tracks.ifEmpty { music.discover() }
-                    else -> music.playlist(item.id, 0).songs.map { Track.online(it) }
+                val tracks: List<Track>
+                var nextOffset: Int? = null
+                when (item.id) {
+                    DAILY -> tracks = music.daily()
+                    NEW -> tracks = discovery.tracks.ifEmpty { music.discover() }
+                    else -> {
+                        val page = music.playlist(item.id, 0)
+                        tracks = page.songs.map { Track.online(it) }
+                        nextOffset = page.nextOffset
+                    }
                 }
                 ensureActive()
                 playListRequest = null
-                if (tracks.isNotEmpty()) player.play(tracks.first(), tracks) else notify("歌单暂无歌曲")
+                if (tracks.isNotEmpty()) {
+                    player.play(tracks.first(), tracks)
+                    nextOffset?.let { extendPlaylistQueueInBackground(item.id, tracks, it) }
+                } else {
+                    notify("歌单暂无歌曲")
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 notify("歌单加载失败，请重试")
             } finally {
                 if (loadingCard == item.id) loadingCard = null
+            }
+        }
+    }
+
+    private fun extendPlaylistQueueInBackground(id: Long, initial: List<Track>, nextOffset: Int) {
+        queueExtensionJob?.cancel()
+        queueExtensionJob = scope.launch {
+            var previous = initial
+            var offset: Int? = nextOffset
+            while (offset != null) {
+                val currentOffset = offset
+                val page = try {
+                    music.playlist(id, currentOffset)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    break
+                }
+                currentCoroutineContext().ensureActive()
+                val updated = (previous + page.songs.map { Track.online(it) }).distinctBy { it.key }
+                player.extendQueueIfPrefix(previous, updated)
+                previous = updated
+                val next = page.nextOffset
+                if (next == null || next <= currentOffset) break
+                offset = next
             }
         }
     }

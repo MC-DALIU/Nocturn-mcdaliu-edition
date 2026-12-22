@@ -60,7 +60,7 @@ Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客�
 
 ## 账号喜欢与歌词
 
-- 「我喜欢的音乐」读取账号中 `specialType == 5` 的官方喜欢歌单 ID（复用账号歌单请求缓存），通过 `playlistSongPage` 首屏加载 100 首并支持「加载更多」，与「我的歌单」中的官方喜欢歌单卡片走同一 API 路径；找不到时回退 `likelist` + 歌曲详情。
+- 「我喜欢的音乐」读取账号中 `specialType == 5` 的官方喜欢歌单 ID（复用账号歌单请求缓存），通过 `playlistSongPage` 先加载首屏 100 首并立即显示，再在后台自动继续加载后续页，边加载边追加列表；正在播放且未改动的对应队列会同步追加后续歌曲，保证播放队列完整。找不到官方歌单时回退 `likelist` + 歌曲详情。
 - 账号头像从 `AccountProfile.avatarUrl` 自动加载，按显示尺寸请求并圆形裁切，显示在侧栏账号卡片与「我的」页头部；未登录或加载失败时回退账号图标。
 - 未登录时页面显示「请登录网易云音乐账号后查看」；已登录空列表显示「还没有喜欢的歌曲」。
 - 在线歌曲爱心写入网易云账号；本地文件回退本机喜欢。
@@ -68,7 +68,7 @@ Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客�
 
 ## 验证记录
 
-- `./gradlew :desktop:test :local-api:hostTest` 通过；桌面测试 60 项、LocalAPI 客户端测试 65 项，0 失败 0 跳过。
+- `./gradlew :desktop:test :local-api:hostTest` 通过；桌面测试 61 项、LocalAPI 客户端测试 65 项，0 失败 0 跳过。
 - `local-api-node`：`npm ci && npm test`，62 项通过。
 - `./gradlew :desktop:audioSmoke` 通过。
 - `./desktop/package.sh` 生成镜像并通过启动脚本验证。
