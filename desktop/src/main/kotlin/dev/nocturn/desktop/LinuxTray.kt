@@ -103,6 +103,7 @@ internal class TrayMenuEventEntry(
 @DBusProperty(name = "Status", type = String::class, access = Access.READ, emitChangeSignal = CONST)
 @DBusProperty(name = "WindowId", type = Int::class, access = Access.READ, emitChangeSignal = CONST)
 @DBusProperty(name = "IconName", type = String::class, access = Access.READ, emitChangeSignal = CONST)
+@DBusProperty(name = "IconPixmap", type = IconPixmapArray::class, access = Access.READ, emitChangeSignal = CONST)
 @DBusProperty(name = "ItemIsMenu", type = Boolean::class, access = Access.READ, emitChangeSignal = CONST)
 @DBusProperty(name = "Menu", type = DBusPath::class, access = Access.READ, emitChangeSignal = CONST)
 internal interface SniInterface : DBusInterface {
@@ -113,6 +114,8 @@ internal interface SniInterface : DBusInterface {
 
     class NewTitle(path: String) : DBusSignal(path)
 }
+
+internal interface IconPixmapArray : TypeRef<Array<SnIconPixmap>>
 
 @DBusInterfaceName(DBUSMENU_INTERFACE)
 @DBusProperty(name = "Version", type = UInt32::class, access = Access.READ, emitChangeSignal = CONST)
@@ -393,7 +396,8 @@ internal class LinuxTrayService(
             "Title" to Variant<Any>(trayTitle(current), "s"),
             "Status" to Variant<Any>("Active", "s"),
             "WindowId" to Variant<Any>(0, "i"),
-            "IconName" to Variant<Any>("audio-headphones", "s"),
+            "IconName" to Variant<Any>("nocturn", "s"),
+            "IconPixmap" to Variant<Any>(AppIconResources.trayPixmaps(), "a(iiay)"),
             "ItemIsMenu" to Variant<Any>(false, "b"),
             "Menu" to Variant<Any>(DBusPath(SNI_MENU_PATH), "o"),
         )

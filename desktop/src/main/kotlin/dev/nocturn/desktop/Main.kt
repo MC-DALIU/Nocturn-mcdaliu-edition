@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -82,10 +83,12 @@ fun main() {
                 windowVisible = false
             },
             title = APP_DISPLAY_NAME, state = state, visible = windowVisible,
+            icon = painterResource("logo.png"),
             onPreviewKeyEvent = shortcuts::dispatch,
         ) {
             LaunchedEffect(window) {
                 mainWindow.value = window
+                AppIconResources.load()?.let { window.iconImage = it }
                 window.minimumSize = Dimension((500f * uiScale).roundToInt(), (450f * uiScale).roundToInt())
             }
             CompositionLocalProvider(
