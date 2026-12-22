@@ -14,11 +14,29 @@ Nocturn MC-DALIU Edition 使用 Compose Desktop 绘制界面、JavaFX Media 播�
 ./gradlew :desktop:audioSmoke     # 需要可用音频输出设备
 ./desktop/package.sh              # 完整构建并生成免安装镜像
 ./desktop/package.sh --skip-build # 复用已有 installDist 与 LocalAPI 产物
+./desktop/package-pacman.sh       # Arch Linux：生成标准 pacman 安装包
 ```
 
 `:desktop:run` 与 `:desktop:test` 会自动通过 `:desktop:buildNodeAssets` 安装 npm 依赖并把 LocalAPI 构建到 `local-api-node/dist`。
 
 `./desktop/package.sh` 生成 `desktop/build/linux-x64/Nocturn`，通过其中的 `bin/Nocturn` 启动。镜像自带 JDK 运行时：`lib/app` 保存应用 jar，`lib/runtime` 为内置 Java 运行时；`app/node` 包含 LocalAPI 资源、Linux x64 Node 二进制与 `NODE-LICENSE.txt`；`app/skiko` 包含 `libskiko-linux-x64.so`；`app/media-libs` 保存兼容的 FFmpeg 运行库。镜像根目录附带 `Nocturn.desktop` 与 `Nocturn.png`；`.desktop` 中的 `Exec` / `Icon` 是生成时的绝对路径，移动镜像后需要修改。再次打包时旧目录会重命名为 `Nocturn-<时间戳>`。
+
+### Arch Linux 安装包
+
+`desktop/package-pacman.sh` 会调用 `desktop/package.sh` 构建免安装镜像，再用 `makepkg` 生成标准 `.pkg.tar.zst` 包，输出到 `desktop/build/packages/`。需要 Arch Linux、`base-devel`（`makepkg` 与 `fakeroot`）。安装内容：
+
+- 应用镜像：`/opt/nocturn`
+- 命令入口：`/usr/bin/nocturn`（指向 `/opt/nocturn/bin/Nocturn`）
+- 桌面入口：`/usr/share/applications/Nocturn.desktop`
+- 图标：`/usr/share/icons/hicolor/256x256/apps/nocturn.png`
+- 许可证：`/usr/share/licenses/nocturn-mcdaliu-edition/LICENSE`
+
+安装：
+
+```bash
+./desktop/package-pacman.sh
+sudo pacman -U desktop/build/packages/nocturn-mcdaliu-edition-0.2.0-1-x86_64.pkg.tar.zst
+```
 
 ## 音频与媒体库
 

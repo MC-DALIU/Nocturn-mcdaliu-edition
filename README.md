@@ -102,11 +102,25 @@ Node.js LocalAPI (local-api-node/dist)
 ./gradlew :desktop:installDist    # 生成 installDist 目录
 ./desktop/package.sh              # 构建并生成 Linux 免安装镜像
 ./desktop/package.sh --skip-build # 复用已有构建与 LocalAPI 产物
+./desktop/package-pacman.sh       # 在 Arch Linux 上生成 pacman 安装包
 ```
 
 打包产物位于 `desktop/build/linux-x64/Nocturn`，通过 `bin/Nocturn` 启动；镜像名称与可执行文件名保留 `Nocturn`，窗口标题和桌面菜单显示名为 **Nocturn MC-DALIU Edition**。镜像自带 Java 运行时、Node 二进制、LocalAPI、Skiko 与兼容媒体库。
 
 首次运行 `:desktop:run` / `:desktop:test` 会自动执行 npm 安装与 `local-api-node` bundle 构建。JavaFX 21 只支持 FFmpeg `libavcodec` 54–60；当宿主只有更新的 FFmpeg 时，`desktop/linux/prepare-media-libs.sh` 会下载兼容的 Arch `ffmpeg4.4` 库到构建目录。设置 `NOCTURN_SKIP_MEDIA_LIBS=1` 可跳过自动准备。
+
+### Arch Linux pacman 包
+
+在 Arch Linux 上安装 `base-devel`（提供 `makepkg`、`fakeroot`）后执行：
+
+```bash
+./desktop/package-pacman.sh
+# 或复用已有 Gradle/LocalAPI 产物
+./desktop/package-pacman.sh --skip-build
+sudo pacman -U desktop/build/packages/nocturn-mcdaliu-edition-0.2.0-1-x86_64.pkg.tar.zst
+```
+
+安装包文件名随版本变化，实际路径以脚本最后输出的路径为准。程序安装到 `/opt/nocturn`，提供 `/usr/bin/nocturn`、`Nocturn.desktop` 与 hicolor 图标，运行时依赖由 pacman 解析。
 
 验证 LocalAPI：
 
