@@ -1,5 +1,6 @@
 package dev.nocturn.desktop
 
+import dev.nocturn.app.data.model.ArtistRef
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +24,8 @@ class PlaybackStoreTest {
     fun persistsQueueTrackPositionAndSettings() {
         val file = File(temporary.root, "playback.json")
         val queue = listOf(
-            Track("第一首", "歌手 A", 120_000, "https://example.com/a.jpg", id = 11L, album = "专辑"),
+            Track("第一首", "歌手 A", 120_000, "https://example.com/a.jpg", id = 11L, album = "专辑",
+                artists = listOf(ArtistRef(11L, "歌手 A"))),
             Track("第二首", "歌手 B", 180_000, id = 22L),
         )
         val expected = PlaybackState(
@@ -49,6 +51,7 @@ class PlaybackStoreTest {
         assertEquals(0.4f, loaded.volume)
         assertEquals(1.5f, loaded.speed)
         assertEquals(PlayMode.Loop, loaded.mode)
+        assertEquals(listOf(ArtistRef(11L, "歌手 A")), loaded.queue.first().artists)
     }
 
     @Test

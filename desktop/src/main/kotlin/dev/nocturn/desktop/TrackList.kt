@@ -180,8 +180,19 @@ internal fun SongRow(
                     color = if (current) colors.primary else colors.onSurface)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (track.fee == 1) Text("VIP  ", color = colors.tertiary, style = NocturnText.eyebrow)
-                    Text(track.artist, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val artistClickable = track.artists.any { it.id > 0L } || track.id != null
+                    Text(
+                        track.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (artistClickable) {
+                            Modifier.clickable(onClickLabel = "查看歌手") { ui.chooseArtist(track) }
+                        } else {
+                            Modifier
+                        },
+                    )
                 }
             }
             if (duration && track.durationMs > 0 && !compact) Text(formatDuration(track.durationMs),
@@ -224,6 +235,10 @@ internal fun SongMenu(
             if (track.id != null) DropdownMenuItem({ Text("搜索歌手") }, {
                 onOpenChange(false)
                 ui.search(track.artist.substringBefore(" / "))
+            })
+            if (track.artists.any { it.id > 0L } || track.id != null) DropdownMenuItem({ Text("查看歌手") }, {
+                onOpenChange(false)
+                ui.chooseArtist(track)
             })
             DropdownMenuItem({ Text("歌曲信息") }, { onOpenChange(false); info = true })
         }

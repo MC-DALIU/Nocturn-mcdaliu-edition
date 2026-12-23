@@ -6,6 +6,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import dev.nocturn.app.data.model.AlbumRef
+import dev.nocturn.app.data.model.AlbumSummary
+import dev.nocturn.app.data.model.AlbumDetail
+import dev.nocturn.app.data.model.ArtistDetail
+import dev.nocturn.app.data.model.ArtistRef
+import dev.nocturn.app.data.model.Song
 import kotlinx.coroutines.*
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
@@ -100,6 +106,90 @@ class DesktopLayoutTest {
                 requireNotNull(image.encodeToData()).use { png ->
                     assertTrue(png.bytes.isNotEmpty())
                     File("build/screenshots").apply { mkdirs() }.resolve("settings.png").writeBytes(png.bytes)
+                }
+            }
+        } finally {
+            scene.close()
+            ui.player.close()
+            scope.cancel()
+            library.close()
+        }
+    }
+
+    @Test
+    fun rendersArtistPageWithoutNetwork() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val library = LibraryStore(File(temporary.root, "artist-library.json")) { error("library write failed") }
+        val ui = DesktopState(scope, Music { error("unexpected network") }, library) {}
+        val artist = ArtistRef(6452L, "周杰伦")
+        ui.artistId = 6452L
+        ui.artistDetail = ArtistDetail(
+            id = 6452L,
+            name = "周杰伦",
+            avatarUrl = null,
+            briefDescription = "华语流行乐男歌手",
+            albumCount = 49,
+            songCount = 591,
+            fansCount = 19_344_097L,
+            hotSongs = listOf(
+                Song(
+                    id = 347230L,
+                    name = "海阔天空",
+                    artists = listOf(artist),
+                    album = AlbumRef(1L, "专辑", null),
+                    durationMs = 326_000L,
+                ),
+            ),
+            albums = listOf(AlbumSummary(1L, "专辑", null, "周杰伦", 13, publishTime = 1_774_409_488_576L)),
+        )
+        val scene = ImageComposeScene(1100, 900) { DesktopShell(ui, remember { SnackbarHostState() }) }
+        try {
+            scene.render(0L).use { image ->
+                requireNotNull(image.encodeToData()).use { png ->
+                    assertTrue(png.bytes.isNotEmpty())
+                    File("build/screenshots").apply { mkdirs() }.resolve("artist.png").writeBytes(png.bytes)
+                }
+            }
+        } finally {
+            scene.close()
+            ui.player.close()
+            scope.cancel()
+            library.close()
+        }
+    }
+
+    @Test
+    fun rendersAlbumPageWithoutNetwork() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val library = LibraryStore(File(temporary.root, "album-library.json")) { error("library write failed") }
+        val ui = DesktopState(scope, Music { error("unexpected network") }, library) {}
+        val artist = ArtistRef(6452L, "周杰伦")
+        ui.albumId = 403900711L
+        ui.albumDetail = AlbumDetail(
+            id = 403900711L,
+            name = "太阳之子",
+            coverUrl = null,
+            artists = listOf(artist),
+            artistText = "周杰伦",
+            publishTime = 1_774_409_488_576L,
+            company = "杰威尔",
+            description = "专辑简介",
+            songs = listOf(
+                Song(
+                    id = 3448159511L,
+                    name = "太阳之子",
+                    artists = listOf(artist),
+                    album = AlbumRef(403900711L, "太阳之子", null),
+                    durationMs = 297_371L,
+                ),
+            ),
+        )
+        val scene = ImageComposeScene(1100, 900) { DesktopShell(ui, remember { SnackbarHostState() }) }
+        try {
+            scene.render(0L).use { image ->
+                requireNotNull(image.encodeToData()).use { png ->
+                    assertTrue(png.bytes.isNotEmpty())
+                    File("build/screenshots").apply { mkdirs() }.resolve("album.png").writeBytes(png.bytes)
                 }
             }
         } finally {

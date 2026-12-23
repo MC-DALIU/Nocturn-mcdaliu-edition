@@ -700,6 +700,7 @@ internal fun PlayerSongDetails(
     onToggleLike: () -> Unit,
     compact: Boolean,
     onMore: (() -> Unit)? = null,
+    onArtistClick: (() -> Unit)? = null,
 ) {
     val animationsEnabled = LocalAnimationsEnabled.current
     val effects = if (animationsEnabled) MaterialTheme.motionScheme.fastEffectsSpec<Float>() else snap()
@@ -729,6 +730,11 @@ internal fun PlayerSongDetails(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = if (onArtistClick != null) {
+                        Modifier.clickable(onClickLabel = "查看歌手", onClick = onArtistClick)
+                    } else {
+                        Modifier
+                    },
                 )
             }
         }

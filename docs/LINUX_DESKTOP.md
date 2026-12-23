@@ -68,7 +68,7 @@ Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客�
 
 ## 验证记录
 
-- `./gradlew :desktop:test :local-api:hostTest` 通过；桌面测试 61 项、LocalAPI 客户端测试 65 项，0 失败 0 跳过。
+- `./gradlew :desktop:test :local-api:hostTest` 通过；桌面测试 67 项、LocalAPI 客户端测试 65 项，0 失败 0 跳过。
 - `local-api-node`：`npm ci && npm test`，62 项通过。
 - `./gradlew :desktop:audioSmoke` 通过。
 - `./desktop/package.sh` 生成镜像并通过启动脚本验证。

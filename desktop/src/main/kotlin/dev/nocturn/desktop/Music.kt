@@ -2,10 +2,18 @@ package dev.nocturn.desktop
 
 import dev.nocturn.app.data.model.FreeListenClaimResult
 import dev.nocturn.app.data.model.FreeListenRights
+import dev.nocturn.app.data.model.AlbumRef
+import dev.nocturn.app.data.model.ArtistRef
+import dev.nocturn.app.data.model.ArtistDetail
+import dev.nocturn.app.data.model.AlbumDetail
+import dev.nocturn.app.data.model.Song as UiSong
 import dev.nocturn.localapi.client.*
 import kotlinx.serialization.json.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,6 +30,7 @@ internal data class Track(
     val file: File? = null,
     val album: String = "",
     val fee: Int? = null,
+    val artists: List<ArtistRef> = emptyList(),
 ) {
     val key = id?.toString() ?: requireNotNull(file).absolutePath
 
@@ -32,6 +41,14 @@ internal data class Track(
             song.name, song.artists.joinToString(" / ") { it.name }.ifBlank { "未知歌手" },
             song.durationMs, mediaUri(artwork ?: song.album?.coverUrl)?.toString(), id = song.id,
             album = song.album?.name.orEmpty(), fee = song.fee,
+            artists = song.artists.map { ArtistRef(it.id, it.name) },
+        )
+
+        fun online(song: UiSong) = Track(
+            song.name, song.artistText,
+            song.durationMs, mediaUri(song.cover)?.toString(), id = song.id,
+            album = song.album?.name.orEmpty(), fee = song.fee,
+            artists = song.artists,
         )
     }
 }
@@ -70,6 +87,7 @@ internal fun parseSource(response: JsonObject): AudioSource? {
 internal data class Playlist(val id: Long, val name: String, val cover: String?, val subtitle: String = "")
 
 internal data class LikedPage(val tracks: List<Track>, val nextOffset: Int?)
+internal data class ArtistSongsPage(val tracks: List<Track>, val nextOffset: Int?, val total: Int)
 
 internal fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
 internal fun JsonObject.objects(key: String) = (get(key) as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
@@ -104,6 +122,7 @@ internal class Music(
         private set
     private var accountRevision = 0
     private var likedPlaylistIdCache: Long? = null
+    private val artistCache = mutableMapOf<Long, List<ArtistRef>>()
 
     fun logout(): Boolean {
         accountRevision++
@@ -186,6 +205,77 @@ internal class Music(
     suspend fun hot() = start().searchHotDetail().objects("data").mapNotNull { it.string("searchWord") }.take(12)
 
     suspend fun search(query: String, offset: Int = 0) = start().searchSongPage(query, ApiPage(30, offset), cookie)
+
+    /**
+     * Identity and hot songs come from `/artists`; detail, albums and follow count enrich it.
+     * Any enrichment failure leaves a usable page, matching the upstream repository contract.
+     */
+    suspend fun artistDetail(id: Long): ArtistDetail {
+        require(id > 0) { "A positive artist id is required." }
+        val api = start()
+        val session = cookie
+        val identityParameters = buildJsonObject {
+            put("id", id.toString())
+            session?.let { put("cookie", it) }
+        }
+        val albumParameters = buildJsonObject {
+            put("id", id.toString())
+            put("limit", 30)
+            put("offset", 0)
+            session?.let { put("cookie", it) }
+        }
+        return coroutineScope {
+            val artistJob = async { attempt { api.request(LocalApiEndpoint.Artists, identityParameters) } }
+            val detailJob = async { attempt { api.request(LocalApiEndpoint.ArtistDetail, identityParameters) } }
+            val albumsJob = async { attempt { api.request(LocalApiEndpoint.ArtistAlbum, albumParameters) } }
+            val followCountJob = async { attempt { api.artistFollowCount(id, session) } }
+            val artist = artistJob.await()
+            val detail = detailJob.await()
+            val albums = albumsJob.await()
+            val followCount = followCountJob.await()
+            if (artist.isFailure && detail.isFailure) {
+                throw (artist.exceptionOrNull() ?: detail.exceptionOrNull()!!)
+            }
+            parseArtistDetail(
+                artistBody = artist.getOrNull(),
+                detailBody = detail.getOrNull(),
+                albumBody = albums.getOrNull(),
+                followCountBody = followCount.getOrNull(),
+            ) ?: error("没有找到该歌手")
+        }
+    }
+
+    /** Resolve artist IDs for tracks restored from older playback files that only stored names. */
+    suspend fun artistsForTrack(id: Long): List<ArtistRef> {
+        require(id > 0) { "A positive song id is required." }
+        artistCache[id]?.let { return it }
+        val body = start().songDetail(listOf(id), cookie).success()
+        val song = (body["songs"] as? JsonArray).orEmpty()
+            .firstNotNullOfOrNull { element -> (element as? JsonObject)?.let(Song::fromJson) }
+            ?: return emptyList()
+        val artists = song.artists.map { ArtistRef(it.id, it.name) }
+            .filter { it.id > 0L }.distinctBy { it.id }
+        if (artists.isNotEmpty()) artistCache[id] = artists
+        return artists
+    }
+
+    suspend fun albumDetail(id: Long): AlbumDetail {
+        require(id > 0) { "A positive album id is required." }
+        val body = start().request(LocalApiEndpoint.Album, buildJsonObject {
+            put("id", id.toString())
+            cookie?.let { put("cookie", it) }
+        })
+        return parseAlbumDetail(body) ?: error("没有找到该专辑")
+    }
+
+    suspend fun artistSongs(id: Long, offset: Int = 0, limit: Int = 100): ArtistSongsPage {
+        require(id > 0) { "A positive artist id is required." }
+        require(offset >= 0) { "Artist songs offset cannot be negative." }
+        return parseArtistSongsPage(
+            start().artistSongs(id, ArtistSongOrder.Hot, ApiPage(limit, offset), cookie),
+            offset,
+        )
+    }
 
     private suspend fun likedIds(session: String, uid: Long): List<Long> {
         val body = start().request(LocalApiEndpoint.LikeList, buildJsonObject {
@@ -334,6 +424,28 @@ internal class Music(
         }
         return lines.filter { it.text.isNotBlank() }
     }
+}
+
+internal fun parseArtistSongsPage(body: JsonObject, offset: Int): ArtistSongsPage {
+    val success = body.success()
+    val songs = ((success["songs"] ?: (success["data"] as? JsonObject)?.get("songs")) as? JsonArray).orEmpty()
+        .mapNotNull { (it as? JsonObject)?.let(Song::fromJson) }
+        .map(Track::online)
+        .distinctBy { it.key }
+    val total = success.string("total")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+    val more = success.string("more")?.toBooleanStrictOrNull() ?: (total > offset + songs.size)
+    val nextOffset = (offset + songs.size).takeIf {
+        songs.isNotEmpty() && (more || (total > 0 && it < total))
+    }
+    return ArtistSongsPage(songs, nextOffset, total)
+}
+
+private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Exception) {
+    Result.failure(failure)
 }
 
 internal fun parseFreeListenRights(body: JsonObject): FreeListenRights {

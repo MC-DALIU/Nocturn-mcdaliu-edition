@@ -186,12 +186,14 @@ private fun ThemeAction(ui: DesktopState) {
 @Composable
 internal fun TopBar(ui: DesktopState) {
     val item = ui.playlist
-    val searching = ui.selected == Destination.Search && item == null
-    val home = ui.selected == Destination.Home && item == null
+    val album = ui.albumId != null
+    val artist = ui.artistId != null
+    val searching = ui.selected == Destination.Search && item == null && !artist && !album
+    val home = ui.selected == Destination.Home && item == null && !artist && !album
     val manager = androidx.compose.ui.platform.LocalFocusManager.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 58.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (item != null) ActionIcon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") { ui.back() }
+        if (item != null || artist || album) ActionIcon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") { ui.back() }
         if (searching) {
             fun submit() {
                 manager.clearFocus()
@@ -230,9 +232,18 @@ internal fun TopBar(ui: DesktopState) {
                 else -> "晚上好"
             }
             Column(Modifier.weight(1f)) {
-                Text(item?.name ?: if (home) greeting else ui.selected.label,
+                Text(
+                    when {
+                        album -> ui.albumDetail?.name ?: "专辑"
+                        artist -> ui.artistDetail?.name ?: "歌手"
+                        item != null -> item.name
+                        home -> greeting
+                        else -> ui.selected.label
+                    },
                     style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val subtitle = when {
+                    album -> "专辑"
+                    artist -> "歌手"
                     home -> time.format(DateTimeFormatter.ofPattern("M月d日 · E", Locale.CHINA))
                     item != null -> item.subtitle
                     ui.selected == Destination.Mine -> "账号、收藏与播放偏好"
@@ -242,7 +253,7 @@ internal fun TopBar(ui: DesktopState) {
                 if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (home || item != null) ActionIcon(Icons.Outlined.Refresh, "刷新  F5", onClick = ui::refresh)
+            if (home || item != null || artist || album) ActionIcon(Icons.Outlined.Refresh, "刷新  F5", onClick = ui::refresh)
             ActionIcon(Icons.Outlined.Search, "搜索音乐  Ctrl+F") { ui.navigate(Destination.Search) }
             if (home) ActionIcon(Icons.Outlined.Person, "我的音乐") { ui.navigate(Destination.Mine) }
             if (ui.selected == Destination.Mine) ActionIcon(Icons.Outlined.Keyboard, "快捷键") { ui.help = true }

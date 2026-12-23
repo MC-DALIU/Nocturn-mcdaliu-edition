@@ -55,6 +55,7 @@ internal fun DesktopPlayerBar(
     liked: Boolean,
     onLike: () -> Unit,
     onQueue: () -> Unit,
+    onArtistClick: (Track) -> Unit,
     onExpand: () -> Unit,
 ) {
     Surface(
@@ -72,8 +73,10 @@ internal fun DesktopPlayerBar(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                            TrackSummary(player, wide, Modifier.weight(1f).clip(MaterialTheme.shapes.small)
-                                .clickable(enabled = player.current != null, onClickLabel = "展开播放器", onClick = onExpand))
+                            TrackSummary(
+                                player, wide, onArtistClick, onExpand,
+                                Modifier.weight(1f).clip(MaterialTheme.shapes.small),
+                            )
                             if (room && player.current != null) LikeAction(liked, onLike)
                         }
                         if (wide && inlineTransport) {
@@ -179,37 +182,65 @@ internal fun ModeMenu(player: DesktopPlayer) {
 }
 
 @Composable
-private fun TrackSummary(player: DesktopPlayer, wide: Boolean, modifier: Modifier) {
+private fun TrackSummary(
+    player: DesktopPlayer,
+    wide: Boolean,
+    onArtistClick: (Track) -> Unit,
+    onExpand: () -> Unit,
+    modifier: Modifier,
+) {
     if (LocalAnimationsEnabled.current) {
         Crossfade(player.current, modifier = modifier, label = "track-summary") { track ->
-            TrackLabel(track, wide, player.trial)
+            TrackLabel(track, wide, player.trial, onArtistClick, onExpand)
         }
     } else {
-        Box(modifier) { TrackLabel(player.current, wide, player.trial) }
+        Box(modifier) { TrackLabel(player.current, wide, player.trial, onArtistClick, onExpand) }
     }
 }
 
 @Composable
-private fun TrackLabel(track: Track?, wide: Boolean, trial: Boolean) {
+private fun TrackLabel(
+    track: Track?,
+    wide: Boolean,
+    trial: Boolean,
+    onArtistClick: (Track) -> Unit,
+    onExpand: () -> Unit,
+) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Cover(track, Modifier.size(if (wide) 48.dp else 44.dp).clip(MaterialTheme.shapes.small))
+        Cover(
+            track,
+            Modifier.size(if (wide) 48.dp else 44.dp).clip(MaterialTheme.shapes.small)
+                .clickable(enabled = track != null, onClickLabel = "展开播放器", onClick = onExpand),
+        )
         Column(Modifier.weight(1f)) {
             Text(
                 track?.title ?: "尚未播放",
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable(
+                    enabled = track != null,
+                    onClickLabel = "展开播放器",
+                    onClick = onExpand,
+                ),
             )
+            val artistText = when {
+                track == null -> "选择一首歌曲"
+                trial -> "试听 · ${track.artist}"
+                else -> track.artist
+            }
+            val artistClickable = track != null && (track.artists.any { it.id > 0L } || track.id != null)
             Text(
-                when {
-                    track == null -> "选择一首歌曲"
-                    trial -> "试听 · ${track.artist}"
-                    else -> track.artist
-                },
+                artistText,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = if (artistClickable) {
+                    Modifier.clickable(onClickLabel = "查看歌手") { onArtistClick(track) }
+                } else {
+                    Modifier
+                },
             )
         }
     }

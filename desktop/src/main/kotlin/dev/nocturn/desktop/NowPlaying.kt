@@ -24,9 +24,13 @@ import kotlin.math.roundToLong
 internal fun NowPlaying(ui: DesktopState, track: Track) {
     val player = ui.player
     val song = remember(track, player.trial) {
+        val artists = track.artists.ifEmpty { listOf(ArtistRef(0L, track.artist)) }
+            .mapIndexed { index, artist ->
+                if (index == 0 && player.trial) artist.copy(name = "试听 · " + artist.name) else artist
+            }
         Song(
             id = track.id ?: -(track.key.hashCode().toLong() and 0xffffffffL) - 1,
-            name = track.title, artists = listOf(ArtistRef(0L, (if (player.trial) "试听 · " else "") + track.artist)),
+            name = track.title, artists = artists,
             album = null, durationMs = track.durationMs, fee = track.fee, coverUrl = track.cover,
         )
     }
@@ -61,7 +65,13 @@ internal fun NowPlaying(ui: DesktopState, track: Track) {
             },
             details = { compact ->
                 SongMenu(ui, track, menu, { menu = it }) {
-                    PlayerSongDetails(song, ui.liked(track), { ui.like(track) }, compact, onMore = { menu = true })
+                    PlayerSongDetails(
+                        song, ui.liked(track), { ui.like(track) }, compact,
+                        onMore = { menu = true },
+                        onArtistClick = if (track.artists.any { it.id > 0L } || track.id != null) {
+                            { ui.chooseArtist(track) }
+                        } else null,
+                    )
                 }
             },
             lyrics = { modifier ->

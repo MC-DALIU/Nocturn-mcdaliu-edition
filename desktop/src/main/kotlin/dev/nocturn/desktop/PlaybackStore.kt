@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
@@ -86,6 +87,14 @@ private fun Track.encodeTrack(): JsonObject = buildJsonObject {
     put("duration", durationMs)
     cover?.let { put("cover", it) }
     fee?.let { put("fee", it) }
+    if (artists.isNotEmpty()) put("artists", buildJsonArray {
+        artists.forEach { artist ->
+            add(buildJsonObject {
+                put("id", artist.id)
+                put("name", artist.name)
+            })
+        }
+    })
 }
 
 private fun decodeTrack(value: JsonObject): Track? {
@@ -102,6 +111,10 @@ private fun decodeTrack(value: JsonObject): Track? {
             file = local,
             album = value.string("album").orEmpty(),
             fee = value.string("fee")?.toIntOrNull(),
+            artists = value.objects("artists").mapNotNull { artist ->
+                val name = artist.string("name") ?: return@mapNotNull null
+                dev.nocturn.app.data.model.ArtistRef(artist.string("id")?.toLongOrNull() ?: 0L, name)
+            },
         )
     }
     if (id == null) return null
@@ -113,6 +126,10 @@ private fun decodeTrack(value: JsonObject): Track? {
         id = id,
         album = value.string("album").orEmpty(),
         fee = value.string("fee")?.toIntOrNull(),
+        artists = value.objects("artists").mapNotNull { artist ->
+            val name = artist.string("name") ?: return@mapNotNull null
+            dev.nocturn.app.data.model.ArtistRef(artist.string("id")?.toLongOrNull() ?: 0L, name)
+        },
     )
 }
 

@@ -31,6 +31,9 @@ import coil3.compose.setSingletonImageLoaderFactory
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import dev.nocturn.app.data.model.FreeListenRights
+import dev.nocturn.app.data.model.ArtistDetail
+import dev.nocturn.app.data.model.ArtistRef
+import dev.nocturn.app.data.model.AlbumDetail
 import dev.nocturn.app.ui.theme.*
 import dev.nocturn.app.ui.util.LocalAnimationsEnabled
 import dev.nocturn.localapi.client.LocalApiException
@@ -259,6 +262,15 @@ internal class DesktopState(
     val detailScroll = LazyListState()
     var selected by mutableStateOf(Destination.Home)
     var playlist by mutableStateOf<Playlist?>(null)
+    var artistId by mutableStateOf<Long?>(null)
+    var artistDetail by mutableStateOf<ArtistDetail?>(null)
+    var artistLoading by mutableStateOf(false)
+    var artistError by mutableStateOf<String?>(null)
+    var artistPicker by mutableStateOf<List<ArtistRef>?>(null)
+    var albumId by mutableStateOf<Long?>(null)
+    var albumDetail by mutableStateOf<AlbumDetail?>(null)
+    var albumLoading by mutableStateOf(false)
+    var albumError by mutableStateOf<String?>(null)
     var charts by mutableStateOf(emptyList<Playlist>())
     var recommended by mutableStateOf(emptyList<Playlist>())
     var mine by mutableStateOf(emptyList<Playlist>())
@@ -268,6 +280,14 @@ internal class DesktopState(
     var filter by mutableStateOf("")
     var searchOffset by mutableStateOf<Int?>(null)
     var playlistOffset by mutableStateOf<Int?>(null)
+    val artistScroll = LazyListState()
+    private var artistRequest: Job? = null
+    val albumScroll = LazyListState()
+    private var albumRequest: Job? = null
+    val artistSongs = SongPage()
+    var artistShowAllSongs by mutableStateOf(false)
+    var artistSongsOffset by mutableStateOf<Int?>(null)
+    var artistSongsTotal by mutableStateOf(0)
     var login by mutableStateOf(false)
     var lyrics by mutableStateOf(false)
     var fullPlayer by mutableStateOf(false)
@@ -299,6 +319,8 @@ internal class DesktopState(
     }
 
     val tracks: List<Track> get() = when {
+        albumId != null -> albumTracks
+        artistId != null -> if (artistShowAllSongs) artistSongs.tracks else artistTracks
         playlist != null -> detail.tracks
         selected == Destination.Home -> discovery.tracks
         selected == Destination.Search -> results.tracks
@@ -307,6 +329,8 @@ internal class DesktopState(
         selected == Destination.Queue -> player.queue
         else -> library.data.recent
     }
+    val artistTracks: List<Track> get() = artistDetail?.hotSongs?.map { Track.online(it) } ?: emptyList()
+    val albumTracks: List<Track> get() = albumDetail?.songs?.map { Track.online(it) } ?: emptyList()
 
     fun like(track: Track) {
         val id = track.id
@@ -359,6 +383,158 @@ internal class DesktopState(
             },
             onPage = { previous, updated -> player.extendQueueIfPrefix(previous, updated) },
         )
+    }
+
+    fun openArtist(id: Long) {
+        if (id <= 0L) return
+        closeAlbum()
+        artistRequest?.cancel()
+        artistId = id
+        artistDetail = null
+        artistLoading = true
+        artistError = null
+        artistPicker = null
+        artistShowAllSongs = false
+        artistSongs.clear()
+        artistSongsOffset = null
+        artistSongsTotal = 0
+        fullPlayer = false
+        queueOpen = false
+        scope.launch { artistScroll.scrollToItem(0) }
+        artistRequest = scope.launch {
+            try {
+                val detail = music.artistDetail(id)
+                currentCoroutineContext().ensureActive()
+                if (artistId == id) artistDetail = detail
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (artistId == id) {
+                    artistError = when {
+                        failure is LocalApiException && failure.code.startsWith("UPSTREAM") ->
+                            "音乐服务暂时不可用，请检查网络后重试"
+                        failure is IllegalStateException -> "无法连接本地音乐服务，仍可打开本地文件"
+                        else -> "歌手信息加载失败，请稍后重试"
+                    }
+                }
+            } finally {
+                if (artistId == id) artistLoading = false
+            }
+        }
+    }
+
+    fun closeArtist() {
+        artistRequest?.cancel()
+        artistRequest = null
+        artistSongs.clear()
+        artistId = null
+        artistDetail = null
+        artistLoading = false
+        artistError = null
+        artistPicker = null
+        artistShowAllSongs = false
+        artistSongsOffset = null
+        artistSongsTotal = 0
+    }
+
+    fun chooseArtist(track: Track) {
+        val known = track.artists.filter { it.id > 0L }.distinctBy { it.id }
+        if (known.isNotEmpty()) {
+            chooseArtists(known)
+            return
+        }
+        val songId = track.id
+        if (songId == null || songId <= 0L) {
+            notify("缺少可用的歌手信息")
+            return
+        }
+        scope.launch {
+            try {
+                val resolved = music.artistsForTrack(songId)
+                if (resolved.isEmpty()) notify("缺少可用的歌手信息") else chooseArtists(resolved)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                notify("歌手信息获取失败，请稍后重试")
+            }
+        }
+    }
+
+    fun chooseArtists(artists: List<ArtistRef>) {
+        val valid = artists.filter { it.id > 0L }.distinctBy { it.id }
+        when {
+            valid.size == 1 -> openArtist(valid.first().id)
+            valid.size > 1 -> artistPicker = valid
+            else -> notify("缺少可用的歌手信息")
+        }
+    }
+
+    fun showArtistAllSongs(show: Boolean) {
+        if (artistShowAllSongs == show) return
+        artistShowAllSongs = show
+        artistSongs.clear()
+        artistSongsOffset = null
+        artistSongsTotal = 0
+        if (show) loadArtistSongs()
+    }
+
+    fun loadArtistSongs(offset: Int = 0) {
+        val id = artistId ?: return
+        artistSongs.loadIncremental(
+            scope = scope,
+            startOffset = offset,
+            fetch = { currentOffset ->
+                artistSongsOffset = currentOffset
+                val page = music.artistSongs(id, currentOffset)
+                currentCoroutineContext().ensureActive()
+                artistSongsOffset = page.nextOffset
+                artistSongsTotal = page.total
+                TrackPage(page.tracks, page.nextOffset)
+            },
+            onPage = { previous, updated -> player.extendQueueIfPrefix(previous, updated) },
+        )
+    }
+
+    fun openAlbum(id: Long) {
+        if (id <= 0L) return
+        albumRequest?.cancel()
+        albumId = id
+        albumDetail = null
+        albumLoading = true
+        albumError = null
+        artistPicker = null
+        fullPlayer = false
+        queueOpen = false
+        scope.launch { albumScroll.scrollToItem(0) }
+        albumRequest = scope.launch {
+            try {
+                val detail = music.albumDetail(id)
+                currentCoroutineContext().ensureActive()
+                if (albumId == id) albumDetail = detail
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (albumId == id) {
+                    albumError = when {
+                        failure is LocalApiException && failure.code.startsWith("UPSTREAM") ->
+                            "音乐服务暂时不可用，请检查网络后重试"
+                        failure is IllegalStateException -> "无法连接本地音乐服务，仍可打开本地文件"
+                        else -> "专辑信息加载失败，请稍后重试"
+                    }
+                }
+            } finally {
+                if (albumId == id) albumLoading = false
+            }
+        }
+    }
+
+    fun closeAlbum() {
+        albumRequest?.cancel()
+        albumRequest = null
+        albumId = null
+        albumDetail = null
+        albumLoading = false
+        albumError = null
     }
 
     fun onAboutLogoTap() {
@@ -469,6 +645,8 @@ internal class DesktopState(
     }
 
     fun navigate(target: Destination) {
+        closeAlbum()
+        closeArtist()
         if (target == selected && playlist == null && !fullPlayer) scope.launch { lists.getValue(target).scrollToItem(0) }
         selected = target
         playlist = null
@@ -648,6 +826,8 @@ internal class DesktopState(
     }
 
     fun refresh() {
+        albumId?.let { openAlbum(it); return }
+        artistId?.let { openArtist(it); return }
         val item = playlist
         when {
             item != null -> open(item)
@@ -661,6 +841,8 @@ internal class DesktopState(
         when {
             queueOpen -> queueOpen = false
             fullPlayer -> fullPlayer = false
+            albumId != null -> closeAlbum()
+            artistId != null -> closeArtist()
             playlist != null -> navigate(selected)
             lyrics -> lyrics = false
             else -> return false
@@ -883,6 +1065,8 @@ internal fun DesktopShell(ui: DesktopState, snackbar: SnackbarHostState) {
                                 Column(Modifier.weight(1f)) {
                                     TopBar(ui)
                                     when {
+                                        ui.albumId != null -> AlbumScreen(ui)
+                                        ui.artistId != null -> ArtistScreen(ui)
                                         ui.playlist != null -> TrackList(ui)
                                         ui.selected == Destination.Home -> Home(ui)
                                         ui.selected == Destination.Mine -> MyLibrary(ui)
@@ -915,7 +1099,10 @@ internal fun DesktopShell(ui: DesktopState, snackbar: SnackbarHostState) {
                                 Lyrics(player, Modifier.fillMaxSize()) { ui.lyrics = false }
                             }
                         }
-                        DesktopPlayerBar(player, ui.lyrics, { ui.lyrics = !ui.lyrics }, liked, like, queue) {
+                        DesktopPlayerBar(
+                            player, ui.lyrics, { ui.lyrics = !ui.lyrics }, liked, like, queue,
+                            onArtistClick = ui::chooseArtist,
+                        ) {
                             if (current != null) ui.fullPlayer = true
                         }
                     }
@@ -926,6 +1113,16 @@ internal fun DesktopShell(ui: DesktopState, snackbar: SnackbarHostState) {
         }
         if (ui.help) ShortcutDialog { ui.help = false }
         if (ui.login) LoginDialog(ui)
+        ui.artistPicker?.let { artists ->
+            ArtistPickerDialog(
+                artists = artists,
+                onSelect = { id ->
+                    ui.artistPicker = null
+                    ui.openArtist(id)
+                },
+                onDismiss = { ui.artistPicker = null },
+            )
+        }
         if (ui.showFreeListenDialog) FreeListenDialog(
             visible = true,
             rights = ui.freeListenRights,

@@ -36,6 +36,14 @@ internal data class LibraryData(
                 put("duration", track.durationMs)
                 track.cover?.let { put("cover", it) }
                 track.fee?.let { put("fee", it) }
+                if (track.artists.isNotEmpty()) put("artists", buildJsonArray {
+                    track.artists.forEach { artist ->
+                        add(buildJsonObject {
+                            put("id", artist.id)
+                            put("name", artist.name)
+                        })
+                    }
+                })
             }
         })
         put("liked", encodeTracks(liked))
@@ -51,7 +59,11 @@ internal data class LibraryData(
                 val id = value.string("id")?.toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
                 Track(value.string("title").orEmpty(), value.string("artist").orEmpty(),
                     value.string("duration")?.toLongOrNull() ?: 0L, mediaUri(value.string("cover"))?.toString(),
-                    id = id, album = value.string("album").orEmpty(), fee = value.string("fee")?.toIntOrNull())
+                    id = id, album = value.string("album").orEmpty(), fee = value.string("fee")?.toIntOrNull(),
+                    artists = value.objects("artists").mapNotNull { artist ->
+                        val name = artist.string("name") ?: return@mapNotNull null
+                        dev.nocturn.app.data.model.ArtistRef(artist.string("id")?.toLongOrNull() ?: 0L, name)
+                    })
             }.distinctBy { it.key }
             return LibraryData(tracks("liked"), tracks("recent"), tracks("local"),
                 (data["searches"] as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull },
