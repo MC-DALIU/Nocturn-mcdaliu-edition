@@ -26,7 +26,7 @@ internal class ServiceStorageException : IllegalStateException("LocalAPI data di
 
 private fun defaultNodeDir(): Path =
     System.getProperty("nocturn.nodeDir")?.let { Path.of(it) }
-        ?: jpackageImageDir()?.resolve("app")?.resolve("node")
+        ?: jpackageImageDir()?.resolve("assets")?.resolve("node")
         ?: Path.of("local-api-node", "dist")
 
 private fun defaultFallbackDir(): Path? =

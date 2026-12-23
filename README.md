@@ -103,6 +103,8 @@ Node.js LocalAPI (local-api-node/dist)
 ./desktop/package.sh              # 构建并生成 Linux 免安装镜像
 ./desktop/package.sh --skip-build # 复用已有构建与 LocalAPI 产物
 ./desktop/package-pacman.sh       # 在 Arch Linux 上生成 pacman 安装包
+./desktop/package-deb.sh          # 生成 Debian/Ubuntu .deb 安装包
+./desktop/package-rpm.sh          # 生成 Fedora/RHEL .rpm 安装包
 ```
 
 打包产物位于 `desktop/build/linux-x64/Nocturn`，通过 `bin/Nocturn` 启动；镜像名称与可执行文件名保留 `Nocturn`，窗口标题和桌面菜单显示名为 **Nocturn MC-DALIU Edition**。镜像自带 Java 运行时、Node 二进制、LocalAPI、Skiko 与兼容媒体库。
@@ -121,6 +123,28 @@ sudo pacman -U desktop/build/packages/nocturn-mcdaliu-edition-0.2.0-1-x86_64.pkg
 ```
 
 安装包文件名随版本变化，实际路径以脚本最后输出的路径为准。程序安装到 `/opt/nocturn`，提供 `/usr/bin/nocturn`、`Nocturn.desktop` 与 hicolor 图标，运行时依赖由 pacman 解析。
+
+### Debian / Ubuntu .deb 包
+
+在 Arch 上安装 `dpkg` 即可生成 `.deb`（无需安装 Debian 系统）：
+
+```bash
+./desktop/package-deb.sh
+sudo apt install ./desktop/build/packages/nocturn-mcdaliu-edition_0.2.0-1_amd64.deb
+```
+
+安装路径与 pacman 包一致，依赖由 `apt` 解析。已在 Debian 12 和 Ubuntu 24.04 容器中验证安装、依赖解析与 Xvfb 启动。
+
+### Fedora / RHEL / Rocky .rpm 包
+
+在 Arch 上安装 `rpm-tools` 即可生成 `.rpm`：
+
+```bash
+./desktop/package-rpm.sh
+sudo dnf install ./desktop/build/packages/nocturn-mcdaliu-edition-0.2.0-1.x86_64.rpm
+```
+
+已在 Rocky Linux 9 和 Amazon Linux 2023 容器中验证安装、依赖解析与 Xvfb 启动。Debian/Ubuntu 与 RHEL/Fedora 的依赖包名不同，脚本分别为 `.deb` 和 `.rpm` 维护对应的依赖元数据。
 
 验证 LocalAPI：
 

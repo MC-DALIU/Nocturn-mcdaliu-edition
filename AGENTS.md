@@ -48,6 +48,8 @@ npm test
 ./desktop/package.sh
 ./desktop/package.sh --skip-build
 ./desktop/package-pacman.sh
+./desktop/package-deb.sh
+./desktop/package-rpm.sh
 ```
 
 Gradle 的 `:desktop:run`、`:desktop:test` 依赖 `:desktop:buildNodeAssets`。`local-api-node` 构建输出固定为 `local-api-node/dist`，桌面端通过 `nocturn.nodeDir` 系统属性定位；不要再引入 Android 资产目录或移动运行时下载脚本。

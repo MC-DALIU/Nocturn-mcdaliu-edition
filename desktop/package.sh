@@ -195,7 +195,9 @@ if [ -e "$image" ] || [ -L "$image" ]; then
 fi
 
 # $APPDIR expands to <image>/lib/app in jpackage's Linux launcher, not the image root;
-# ../../app/skiko therefore points at <image>/app/skiko.
+# ../../assets/skiko therefore points at <image>/assets/skiko. Keep the extra assets
+# outside an "app" directory: jpackage package launchers identify their app dir by
+# matching a package file path ending in "/app", and <image>/app would shadow lib/app.
 jpackage_args=(
     --type app-image
     --name Nocturn
@@ -212,7 +214,7 @@ jpackage_args=(
     --java-options '-XX:TieredStopAtLevel=1'
     --java-options '-Dskiko.renderApi=OPENGL'
     --java-options '-Dprism.order=es2'
-    --java-options '-Dskiko.library.path=$APPDIR/../../app/skiko'
+    --java-options '-Dskiko.library.path=$APPDIR/../../assets/skiko'
     --jlink-options '--strip-debug --no-man-pages --no-header-files'
 )
 if [ -n "$icon_png" ]; then jpackage_args+=(--icon "$icon_png"); fi
@@ -224,15 +226,15 @@ step 'Running jpackage (app-image)'
 [ -f "$image/lib/app/desktop.jar" ] || die "Missing $image/lib/app/desktop.jar."
 
 step 'Bundling Skiko, Node and LocalAPI assets'
-mkdir -p -- "$image/app/skiko"
-cp -a -- "$skiko_stage"/. "$image/app/skiko"/
-[ -f "$image/app/skiko/$SKIKO_LIBRARY" ] || die "Missing $image/app/skiko/$SKIKO_LIBRARY."
+mkdir -p -- "$image/assets/skiko"
+cp -a -- "$skiko_stage"/. "$image/assets/skiko"/
+[ -f "$image/assets/skiko/$SKIKO_LIBRARY" ] || die "Missing $image/assets/skiko/$SKIKO_LIBRARY."
 
-media_dir="$image/app/media-libs"
+media_dir="$image/assets/media-libs"
 mkdir -p -- "$media_dir"
 cp -a -- "$media_libs"/. "$media_dir"/
 
-node_dir="$image/app/node"
+node_dir="$image/assets/node"
 [ -L "$node_dir" ] && die "Unexpected symlink at $node_dir."
 mkdir -p -- "$node_dir"
 cp -a -- "$assets"/. "$node_dir"/
@@ -294,7 +296,7 @@ if command -v readlink >/dev/null 2>&1; then
 fi
 bin_dir=$(CDPATH= cd -- "$(dirname -- "$self")" && pwd -P) || exit 1
 image_dir=$(dirname -- "$bin_dir")
-media_dir="$image_dir/app/media-libs"
+media_dir="$image_dir/assets/media-libs"
 if [ -d "$media_dir" ]; then
     if [ -n "${LD_LIBRARY_PATH:-}" ]; then
         export LD_LIBRARY_PATH="$media_dir:$LD_LIBRARY_PATH"

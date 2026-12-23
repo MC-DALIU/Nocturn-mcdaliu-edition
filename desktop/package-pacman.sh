@@ -57,38 +57,15 @@ fi
 
 image="$build/linux-x64/Nocturn"
 [ -x "$image/bin/Nocturn" ] || die "Missing app image: $image/bin/Nocturn"
-[ -d "$image/app/node" ] || die "Missing bundled Node assets: $image/app/node"
+[ -d "$image/assets/node" ] || die "Missing bundled Node assets: $image/assets/node"
 
 stage="$build/pacman/$pkgname"
 if [ -L "$stage" ]; then die "Unexpected symlink at $stage"; fi
 rm -rf -- "$stage"
 payload="$stage/payload"
-mkdir -p -- "$payload/opt" "$payload/usr/bin" "$payload/usr/share/applications" \
-    "$payload/usr/share/icons/hicolor/256x256/apps" "$payload/usr/share/licenses/$pkgname"
 
 step 'Staging installation tree'
-cp -a -- "$image" "$payload/opt/nocturn"
-# The image-local desktop file contains build-time absolute paths; use the packaged entry below.
-rm -f -- "$payload/opt/nocturn/Nocturn.desktop" "$payload/opt/nocturn/Nocturn.png"
-ln -s /opt/nocturn/bin/Nocturn "$payload/usr/bin/nocturn"
-install -m 0644 -- "$script_dir/linux/Nocturn-app-icon.png" \
-    "$payload/usr/share/icons/hicolor/256x256/apps/nocturn.png"
-install -m 0644 -- "$root/LICENSE" "$payload/usr/share/licenses/$pkgname/LICENSE"
-
-cat >"$payload/usr/share/applications/Nocturn.desktop" <<'EOF'
-[Desktop Entry]
-Type=Application
-Version=1.0
-Name=Nocturn MC-DALIU Edition
-Comment=Nocturn MC-DALIU Edition desktop music player
-Exec=/usr/bin/nocturn
-Icon=nocturn
-Terminal=false
-Categories=AudioVideo;Audio;Player;
-StartupNotify=true
-StartupWMClass=Nocturn
-EOF
-chmod 0644 -- "$payload/usr/share/applications/Nocturn.desktop"
+"$script_dir/linux/stage-payload.sh" "$image" "$payload"
 
 cat >"$stage/PKGBUILD" <<EOF
 pkgname=$pkgname

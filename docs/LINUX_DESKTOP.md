@@ -10,7 +10,7 @@ Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客�
 - `desktop/package.sh` 自动查找 JDK 21，构建 `:desktop:installDist` 与 `:desktop:buildNodeAssets`，调用 jpackage 生成 `desktop/build/linux-x64/Nocturn`，并打入 Skiko、Node.js、LocalAPI 资源、兼容媒体库、新版本 Logo 与许可证。
 - `local-api-node` 只输出 `dist/`；其构建不再复制到 Android 资产目录。`desktop` 的 `buildNodeAssets` 任务负责 npm 安装与 bundle 构建。
 - 镜像内 `bin/Nocturn` 是包装脚本，为真实 jpackage 启动器 `bin/Nocturn.bin` 设置媒体库搜索路径；对应生成 `lib/app/Nocturn.bin.cfg`。
-- Node 二进制固定解析为镜像 `app/node/node`；jpackage 布局解析为 `<image>/bin/Nocturn` 的上两级。
+- Node 二进制固定解析为镜像 `assets/node/node`；jpackage 布局解析为 `<image>/bin/Nocturn` 的上两级。额外资源目录不叫 `app`，避免被 jpackage 包启动器误认成应用目录。
 - 用户数据目录为 `$XDG_DATA_HOME/nocturn`（默认 `~/.local/share/nocturn`），`NOCTURN_LIBRARY_DIR` 可覆盖音乐库目录。
 
 ## 会话存储
@@ -22,7 +22,7 @@ Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客�
 ## 音频播放
 
 - JavaFX 21 Media 在 Linux 只识别 FFmpeg `libavcodec` 54–60；宿主只有更新的 FFmpeg（如 Arch 的 9.x / `libavcodec.so.63`）时，`desktop/linux/prepare-media-libs.sh` 准备兼容的 `ffmpeg4.4` 与 `libmfx` 运行库。
-- Gradle 的 `:desktop:run` / `:desktop:audioSmoke` 自动准备媒体库并设置 `LD_LIBRARY_PATH`；打包镜像放在 `app/media-libs` 并由启动器包装脚本注入。
+- Gradle 的 `:desktop:run` / `:desktop:audioSmoke` 自动准备媒体库并设置 `LD_LIBRARY_PATH`；打包镜像放在 `assets/media-libs` 并由启动器包装脚本注入。
 - 设置 `NOCTURN_SKIP_MEDIA_LIBS=1` 可跳过自动准备。
 - 系统需要可用的 ALSA 默认输出（例如 PipeWire 的 ALSA 插件）；此要求记录在 `desktop/README.md`。
 - 音量使用 36 dB 对数感知曲线；界面 0–100% 均匀映射为增益，底部条与全屏播放器显示百分比。

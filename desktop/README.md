@@ -15,11 +15,13 @@ Nocturn MC-DALIU Edition 使用 Compose Desktop 绘制界面、JavaFX Media 播�
 ./desktop/package.sh              # 完整构建并生成免安装镜像
 ./desktop/package.sh --skip-build # 复用已有 installDist 与 LocalAPI 产物
 ./desktop/package-pacman.sh       # Arch Linux：生成标准 pacman 安装包
+./desktop/package-deb.sh          # Debian/Ubuntu：生成标准 .deb 安装包
+./desktop/package-rpm.sh          # Fedora/RHEL：生成标准 .rpm 安装包
 ```
 
 `:desktop:run` 与 `:desktop:test` 会自动通过 `:desktop:buildNodeAssets` 安装 npm 依赖并把 LocalAPI 构建到 `local-api-node/dist`。
 
-`./desktop/package.sh` 生成 `desktop/build/linux-x64/Nocturn`，通过其中的 `bin/Nocturn` 启动。镜像自带 JDK 运行时：`lib/app` 保存应用 jar，`lib/runtime` 为内置 Java 运行时；`app/node` 包含 LocalAPI 资源、Linux x64 Node 二进制与 `NODE-LICENSE.txt`；`app/skiko` 包含 `libskiko-linux-x64.so`；`app/media-libs` 保存兼容的 FFmpeg 运行库。镜像根目录附带 `Nocturn.desktop` 与 `Nocturn.png`；`.desktop` 中的 `Exec` / `Icon` 是生成时的绝对路径，移动镜像后需要修改。再次打包时旧目录会重命名为 `Nocturn-<时间戳>`。
+`./desktop/package.sh` 生成 `desktop/build/linux-x64/Nocturn`，通过其中的 `bin/Nocturn` 启动。镜像自带 JDK 运行时：`lib/app` 保存应用 jar，`lib/runtime` 为内置 Java 运行时；`assets/node` 包含 LocalAPI 资源、Linux x64 Node 二进制与 `NODE-LICENSE.txt`；`assets/skiko` 包含 `libskiko-linux-x64.so`；`assets/media-libs` 保存兼容的 FFmpeg 运行库。镜像根目录附带 `Nocturn.desktop` 与 `Nocturn.png`；`.desktop` 中的 `Exec` / `Icon` 是生成时的绝对路径，移动镜像后需要修改。再次打包时旧目录会重命名为 `Nocturn-<时间戳>`。
 
 ### Arch Linux 安装包
 
@@ -38,6 +40,24 @@ Nocturn MC-DALIU Edition 使用 Compose Desktop 绘制界面、JavaFX Media 播�
 sudo pacman -U desktop/build/packages/nocturn-mcdaliu-edition-0.2.0-1-x86_64.pkg.tar.zst
 ```
 
+### Debian / Ubuntu 与 Fedora / RHEL 安装包
+
+`desktop/package-deb.sh` 使用 `dpkg-deb` 生成 `desktop/build/packages/nocturn-mcdaliu-edition_<version>-1_amd64.deb`；需要 Arch 上的 `dpkg` 包。`desktop/package-rpm.sh` 使用 `rpmbuild` 生成 `desktop/build/packages/nocturn-mcdaliu-edition-<version>-1.x86_64.rpm`；需要 `rpm-tools` 包。
+
+```bash
+./desktop/package-deb.sh
+./desktop/package-rpm.sh
+```
+
+两个脚本都复用 `desktop/package.sh` 生成的免安装镜像和 `desktop/linux/stage-payload.sh` 的统一安装目录布局；`/opt/nocturn/assets` 存放 Node、Skiko 与媒体库，避免与 jpackage 的 `lib/app` 目录混淆。`.deb` 和 `.rpm` 分别维护目标发行版的依赖元数据。
+
+已用一次性容器验证：
+
+- Debian 12 / Ubuntu 24.04：`apt install` + Xvfb 启动
+- Rocky Linux 9 / Amazon Linux 2023：`dnf install` + Xvfb 启动
+
+容器验证不需要在宿主机安装 Debian 或 CentOS；只要宿主机有可用的 Docker 或 Podman 即可。仓库文档中的命令仅使用 `--rm` 容器，不会修改宿主系统。
+
 ## 音频与媒体库
 
 JavaFX Media 在 Linux 上使用 ALSA 输出；使用前需确保 ALSA 的 `default` 设备可用（例如安装 `pipewire-alsa`，或在 `~/.asoundrc` 中把 `pcm.!default` 与 `ctl.!default` 指向 `pipewire` / `pulse`）。播放时若提示 `Could not open audio device for playback`，可先加 `-Djfxmedia.loglevel=debug` 查看日志。
@@ -48,7 +68,7 @@ JavaFX 21 的 Linux Media 后端只识别 FFmpeg `libavcodec` 54–60。宿主�
 
 内存方面，桌面 JVM 默认使用 `-Xms32m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`；Coil 图片内存缓存上限为 64 MiB，Node 子进程使用 `--optimize-for-size --max-old-space-size=256`。渲染默认使用 OpenGL 加速；在设置页选择软件渲染后需要重启，届时会使用 Skia/JavaFX 软件管线并自动禁用动画效果。也可在启动前设置 `SKIKO_RENDER_API=SOFTWARE` 强制软件渲染。Compose/Skia、JavaFX 与 Node 的原生内存仍占基础常驻内存的主要部分；如果长时间使用后内存持续上涨而不是稳定在固定区间，再检查原生位图缓存与 JavaFX Media 资源。
 
-设置页提供渲染模式切换（软件渲染 / OpenGL，重启生效）、播放设置、图片缓存清理，以及版本、许可证与仓库链接。
+设置页提供渲染模式切换（软件渲染 / OpenGL，重启生效）、播放设置、缓存上限与清理，以及版本、许可证与仓库链接。
 
 ## 数据与登录
 
@@ -59,7 +79,7 @@ JavaFX 21 的 Linux Media 后端只识别 FFmpeg `libavcodec` 54–60。宿主�
 - `session.enc` / `session.enc.key`：AES-256-GCM 加密的登录会话，均限制为当前用户读写（0600），不依赖 keyring 守护进程。请勿分享数据目录。
 - `cache/audio/`：在线歌曲的持久音频缓存；`cache/coil/` 为图片缓存。默认总缓存上限 512 MB，可在设置页调整或清除。
 
-在线音频会缓存到临时文件再播放，单曲上限 128 MiB。打开本地音乐支持多选 MP3、WAV、M4A；同目录同名 UTF-8 `.lrc` 会自动载入。
+在线音频会先写入持久缓存目录，单曲下载上限 128 MiB；超过缓存上限时淘汰最久未使用的条目。打开本地音乐支持多选 MP3、WAV、M4A；同目录同名 UTF-8 `.lrc` 会自动载入。
 
 ## 界面与系统集成
 
