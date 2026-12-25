@@ -39,7 +39,7 @@ application {
         "-XX:+UseSerialGC",
         "-XX:TieredStopAtLevel=1",
         "-Dskiko.renderApi=OPENGL",
-        "-Dprism.order=es2",
+        "-Dprism.order=sw",
     )
 }
 

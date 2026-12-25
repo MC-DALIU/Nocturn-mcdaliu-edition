@@ -69,7 +69,7 @@ internal fun SettingsScreen(ui: DesktopState) {
             Text("渲染模式", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text(
-                "默认使用 OpenGL 加速动画；软件渲染更省内存但会自动禁用动画效果。修改后需重启应用生效，环境变量 SKIKO_RENDER_API 优先。",
+                "默认使用 OpenGL 加速动画；XFCE 环境默认软件渲染，避免 GLX 不可用时启动报错。软件渲染更省内存但会自动禁用动画效果。修改后需重启应用生效，环境变量 SKIKO_RENDER_API 优先。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -78,7 +78,7 @@ internal fun SettingsScreen(ui: DesktopState) {
                 FilterChip(
                     selected = data.renderMode == RENDER_MODE_SOFTWARE,
                     onClick = {
-                        ui.library.save(data.copy(renderMode = RENDER_MODE_SOFTWARE))
+                        ui.library.save(data.copy(renderMode = RENDER_MODE_SOFTWARE, renderModeExplicit = true))
                         ui.notify("渲染模式将在下次启动时生效")
                     },
                     label = { Text("软件渲染") },
@@ -87,7 +87,7 @@ internal fun SettingsScreen(ui: DesktopState) {
                 FilterChip(
                     selected = data.renderMode == RENDER_MODE_OPENGL,
                     onClick = {
-                        ui.library.save(data.copy(renderMode = RENDER_MODE_OPENGL))
+                        ui.library.save(data.copy(renderMode = RENDER_MODE_OPENGL, renderModeExplicit = true))
                         ui.notify("渲染模式将在下次启动时生效")
                     },
                     label = { Text("OpenGL 加速") },

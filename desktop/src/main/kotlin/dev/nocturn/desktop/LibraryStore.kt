@@ -14,10 +14,11 @@ internal data class LibraryData(
     val local: List<Track> = emptyList(),
     val searches: List<String> = emptyList(),
     val dark: Boolean = true,
-    val renderMode: String = RENDER_MODE_OPENGL,
+    val renderMode: String = defaultRenderMode(),
     val freeListenEntryUnlocked: Boolean = false,
     val autoClaimFreeListen: Boolean = false,
     val cacheLimitMb: Int = 512,
+    val renderModeExplicit: Boolean = false,
 ) {
     fun encode() = buildJsonObject {
         put("dark", dark)
@@ -25,6 +26,7 @@ internal data class LibraryData(
         put("freeListenEntryUnlocked", freeListenEntryUnlocked)
         put("autoClaimFreeListen", autoClaimFreeListen)
         put("cacheLimitMb", cacheLimitMb)
+        put("renderModeExplicit", renderModeExplicit)
         put("searches", JsonArray(searches.map(::JsonPrimitive)))
         fun encodeTracks(items: List<Track>) = JsonArray(items.map { track ->
             buildJsonObject {
@@ -70,10 +72,11 @@ internal data class LibraryData(
                 data.string("dark") != "false",
                 data.string("renderMode")?.uppercase()?.takeIf {
                     it == RENDER_MODE_SOFTWARE || it == RENDER_MODE_OPENGL
-                } ?: RENDER_MODE_OPENGL,
+                } ?: defaultRenderMode(),
                 data.string("freeListenEntryUnlocked")?.toBooleanStrictOrNull() ?: false,
                 data.string("autoClaimFreeListen")?.toBooleanStrictOrNull() ?: false,
-                data.string("cacheLimitMb")?.toIntOrNull()?.coerceIn(128, 8192) ?: 512)
+                data.string("cacheLimitMb")?.toIntOrNull()?.coerceIn(128, 8192) ?: 512,
+                data.string("renderModeExplicit")?.toBooleanStrictOrNull() ?: false)
         }
     }
 }

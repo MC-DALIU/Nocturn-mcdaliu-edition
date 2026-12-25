@@ -253,6 +253,7 @@ internal fun TopBar(ui: DesktopState) {
                 if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            ActionIcon(Icons.Outlined.OpenInFull, "最大化 / 还原窗口") { ui.toggleMaximize() }
             if (home || item != null || artist || album) ActionIcon(Icons.Outlined.Refresh, "刷新  F5", onClick = ui::refresh)
             ActionIcon(Icons.Outlined.Search, "搜索音乐  Ctrl+F") { ui.navigate(Destination.Search) }
             if (home) ActionIcon(Icons.Outlined.Person, "我的音乐") { ui.navigate(Destination.Mine) }

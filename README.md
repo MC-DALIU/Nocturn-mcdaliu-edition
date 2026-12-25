@@ -48,7 +48,7 @@ Nocturn MC-DALIU Edition 是基于 [XSong1205/Nocturn](https://github.com/XSong1
 - **播放状态记忆**：退出时保存当前歌曲、队列、进度、音量、静音、倍速与循环模式；再次启动恢复队列、曲目和进度，但始终处于暂停状态，点击播放后从保存位置继续。
 - **感知音量**：界面 0–100% 采用 36 dB 对数曲线映射，底部播放条与全屏播放器直接显示百分比。
 - **持久歌曲缓存**：在线歌曲下载后保存在数据目录，默认上限 512 MB；超过上限时淘汰最久未使用的条目，可在设置页调整上限或手动清除缓存。
-- **渲染与内存**：默认启用 OpenGL 加速；可在设置页切换为软件渲染，软件渲染会自动禁用动画效果以降低卡顿。仍保留 Serial GC、受限的 JVM/Node 堆和 64 MiB Coil 图片缓存。
+- **渲染与内存**：默认启用 OpenGL 加速；XFCE 或未检测到可用 OpenGL 的环境默认使用软件渲染，避免 GLX 不可用的启动异常，也可在设置页切换。软件渲染会自动禁用动画效果以降低卡顿。窗口初始/最小尺寸按屏幕钳制，顶栏提供最大化/还原按钮。仍保留 Serial GC、受限的 JVM/Node 堆和 64 MiB Coil 图片缓存。
 - **设置与关于**：设置页支持切换软件渲染 / OpenGL（重启生效）、打开播放设置、清理图片缓存，并查看版本、许可证与项目链接。
 - **自包含打包**：`desktop/package.sh` 生成包含 Java 运行时、Skiko、Node 与 LocalAPI 资源的 Linux 免安装镜像。
 
@@ -110,7 +110,7 @@ Node.js LocalAPI (local-api-node/dist)
 
 打包产物位于 `desktop/build/linux-x64/Nocturn`，通过 `bin/Nocturn` 启动；镜像名称与可执行文件名保留 `Nocturn`，窗口标题和桌面菜单显示名为 **Nocturn MC-DALIU Edition**。镜像自带 Java 运行时、Node 二进制、LocalAPI、Skiko 与兼容媒体库。
 
-首次运行 `:desktop:run` / `:desktop:test` 会自动执行 npm 安装与 `local-api-node` bundle 构建。JavaFX 21 只支持 FFmpeg `libavcodec` 54–60；当宿主只有更新的 FFmpeg 时，`desktop/linux/prepare-media-libs.sh` 会下载兼容的 Arch `ffmpeg4.4` 库到构建目录。设置 `NOCTURN_SKIP_MEDIA_LIBS=1` 可跳过自动准备。
+首次运行 `:desktop:run` / `:desktop:test` 会自动执行 npm 安装与 `local-api-node` bundle 构建。JavaFX 21 只支持 FFmpeg `libavcodec` 54–60；当宿主只有更新的 FFmpeg 时，`desktop/linux/prepare-media-libs.sh` 会下载面向 glibc 2.28+ 的 BtbN FFmpeg 6.1 LGPL 共享库到构建目录。设置 `NOCTURN_SKIP_MEDIA_LIBS=1` 可跳过自动准备。
 
 ### Arch Linux pacman 包
 

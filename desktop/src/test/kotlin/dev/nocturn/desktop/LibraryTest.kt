@@ -44,7 +44,7 @@ class LibraryTest {
 
     @Test
     fun desktopPreferencesPersistRendererAndFreeListenState() {
-        assertEquals(RENDER_MODE_OPENGL, LibraryData().renderMode)
+        assertEquals(defaultRenderMode(), LibraryData().renderMode)
         assertEquals(512, LibraryData().cacheLimitMb)
         val file = File(temporary.root, "preferences.json")
         LibraryStore(file) { error("write failed") }.use {

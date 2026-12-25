@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Prepare a JavaFX-Media-compatible FFmpeg runtime for Linux x64.
+# Prepare a portable JavaFX-Media-compatible FFmpeg runtime for Linux x64.
 #
 # Usage: prepare-media-libs.sh <output-dir> [cache-dir]
 #
 # JavaFX 21's Linux Media backend ships avplugins for FFmpeg libavcodec 54-60.
 # When the host only provides a newer FFmpeg (for example Arch's 9.x,
 # libavcodec.so.63), MP3/M4A playback fails with AUDIO_FORMAT_UNSUPPORTED while
-# WAV still works. In that case fetch Arch's official ffmpeg4.4 + libmfx packages
-# into <output-dir>; put <output-dir> on LD_LIBRARY_PATH for the app process.
+# WAV still works. In that case fetch the BtbN FFmpeg 6.1 LGPL shared build,
+# compiled for RHEL/CentOS 8 (glibc 2.28) and newer, into <output-dir>; put
+# <output-dir> on LD_LIBRARY_PATH for the app process.
 # If the system already provides a supported libavcodec/libavformat pair, nothing
 # is copied and the marker `<output-dir>/.source` says `system`.
 set -euo pipefail
 
 out_dir=${1:?'usage: prepare-media-libs.sh <output-dir> [cache-dir]'}
 cache_dir=${2:-"$out_dir/../linux-media-cache"}
-mirror=${NOCTURN_ARCH_MIRROR:-https://geo.mirror.pkgbuild.com}
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
@@ -28,9 +28,12 @@ cache_dir="$(cd "$cache_dir" && pwd -P)"
 # Remove only files this helper manages, so a previously bundled set cannot
 # shadow a now-compatible system FFmpeg.
 clean_managed() {
-    rm -f -- "$out_dir"/libavcodec.so.58 "$out_dir"/libavformat.so.58 "$out_dir"/libavutil.so.56 \
-        "$out_dir"/libswresample.so.3 "$out_dir"/libmfx.so.1 "$out_dir"/LICENSE.libmfx.txt \
-        "$out_dir"/LICENSE.ffmpeg4.4.txt "$out_dir"/NOTICE.txt
+    rm -f -- "$out_dir"/libavcodec.so.58 "$out_dir"/libavcodec.so.59 "$out_dir"/libavcodec.so.60 \
+        "$out_dir"/libavformat.so.58 "$out_dir"/libavformat.so.59 "$out_dir"/libavformat.so.60 \
+        "$out_dir"/libavutil.so.56 "$out_dir"/libavutil.so.57 "$out_dir"/libavutil.so.58 \
+        "$out_dir"/libswresample.so.3 "$out_dir"/libswresample.so.4 \
+        "$out_dir"/libmfx.so.1 "$out_dir"/LICENSE.libmfx.txt \
+        "$out_dir"/LICENSE.ffmpeg4.4.txt "$out_dir"/FFMPEG-LICENSE.txt "$out_dir"/NOTICE.txt
 }
 
 ldconfig_cmd=ldconfig
@@ -56,109 +59,72 @@ if [ -n "$system_libavcodec" ]; then
     exit 0
 fi
 
-[ "$(uname -m)" = x86_64 ] || die 'Arch fallback packages are x86_64 only.'
-command -v python3 >/dev/null 2>&1 || die 'python3 is required to download compatible FFmpeg libraries.'
+clean_managed
+command -v python3 >/dev/null 2>&1 || die 'python3 is required to extract compatible FFmpeg libraries.'
 
 fetch() {
     local url=$1 destination=$2
     if command -v curl >/dev/null 2>&1; then
-        curl -fsSL --retry 2 --max-time 120 -o "$destination.part" "$url"
+        curl -fsSL --retry 2 --max-time 180 -o "$destination.part" "$url"
     elif command -v wget >/dev/null 2>&1; then
-        wget -q --timeout=120 -O "$destination.part" "$url"
+        wget -q --timeout=180 -O "$destination.part" "$url"
     else
         die 'curl or wget is required to download compatible FFmpeg libraries.'
     fi
     mv -- "$destination.part" "$destination"
 }
 
-package_filename() {
-    local package=$1 metadata=$cache_dir/$1.json
-    if [ ! -s "$metadata" ]; then
-        fetch "https://archlinux.org/packages/extra/x86_64/$package/json/" "$metadata"
-    fi
-    python3 - "$metadata" <<'PY'
-import json
-import re
-import sys
-
-filename = json.load(open(sys.argv[1], encoding="utf-8")).get("filename") or ""
-if not re.fullmatch(r"[A-Za-z0-9._+-]+\.pkg\.tar\.zst", filename):
-    raise SystemExit(f"unexpected package filename: {filename!r}")
-print(filename)
-PY
-}
-
-download_package() {
-    local package=$1 filename archive
-    filename=$(package_filename "$package")
-    archive=$cache_dir/$filename
-    if [ ! -s "$archive" ]; then
-        echo "Downloading $package ($filename) from $mirror..." >&2
-        fetch "$mirror/extra/os/x86_64/$filename" "$archive"
-    fi
-    printf '%s\n' "$archive"
-}
-
-extract_package() {
+extract_archive() {
     local archive=$1 destination=$2
     rm -rf -- "$destination"
     mkdir -p -- "$destination"
     if command -v bsdtar >/dev/null 2>&1; then
         bsdtar -xf "$archive" -C "$destination"
-    elif tar --zstd -tf "$archive" >/dev/null 2>&1; then
-        tar --zstd -xf "$archive" -C "$destination"
+    elif tar --zstd -tf "$archive" >/dev/null 2>&1 || tar -tJf "$archive" >/dev/null 2>&1; then
+        tar -xf "$archive" -C "$destination"
     else
-        die 'bsdtar or tar with zstd support is required to extract FFmpeg packages.'
+        die 'bsdtar or tar with zstd/xz support is required to extract FFmpeg archive.'
     fi
 }
 
-ffmpeg_archive=$(download_package ffmpeg4.4)
-libmfx_archive=$(download_package libmfx)
+ffmpeg_version=6.1.3
+ffmpeg_archive="$cache_dir/ffmpeg-n$ffmpeg_version-linux64-lgpl-shared-6.1.tar.xz"
+ffmpeg_url="https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2025-08-31-13-00/ffmpeg-n$ffmpeg_version-linux64-lgpl-shared-6.1.tar.xz"
+if [ ! -s "$ffmpeg_archive" ]; then
+    echo "Downloading FFmpeg $ffmpeg_version LGPL shared build..." >&2
+    fetch "$ffmpeg_url" "$ffmpeg_archive"
+fi
+
 staging=$(mktemp -d "$out_dir/.media-XXXXXX")
 trap 'rm -rf -- "$staging"' EXIT
+extract_archive "$ffmpeg_archive" "$staging/ffmpeg"
+ffmpeg_lib=$(find "$staging/ffmpeg" -type d -path '*/lib' | head -n 1)
+[ -n "$ffmpeg_lib" ] || die 'FFmpeg shared library directory was not found in the archive.'
 
-extract_package "$ffmpeg_archive" "$staging/ffmpeg"
-extract_package "$libmfx_archive" "$staging/libmfx"
-for lib in libavcodec.so.58 libavformat.so.58 libavutil.so.56 libswresample.so.3; do
-    [ -e "$staging/ffmpeg/usr/lib/$lib" ] || die "Missing $lib in $ffmpeg_archive."
-    cp -L -- "$staging/ffmpeg/usr/lib/$lib" "$out_dir/$lib"
+for lib in libavcodec.so.60 libavformat.so.60 libavutil.so.58 libswresample.so.4; do
+    [ -e "$ffmpeg_lib/$lib" ] || die "Missing $lib in the FFmpeg archive."
+    cp -L -- "$ffmpeg_lib/$lib" "$out_dir/$lib"
 done
-[ -e "$staging/libmfx/usr/lib/libmfx.so.1" ] || die "Missing libmfx.so.1 in $libmfx_archive."
-cp -L -- "$staging/libmfx/usr/lib/libmfx.so.1" "$out_dir/libmfx.so.1"
 
-[ -f "$staging/libmfx/usr/share/licenses/libmfx/LICENSE" ] \
-    && cp -- "$staging/libmfx/usr/share/licenses/libmfx/LICENSE" "$out_dir/LICENSE.libmfx.txt"
+license=$(find "$staging/ffmpeg" -maxdepth 2 -name 'LICENSE.txt' -type f | head -n 1)
+if [ -n "$license" ]; then
+    cp -- "$license" "$out_dir/FFMPEG-LICENSE.txt"
+else
+    {
+        echo 'FFmpeg 6.1 LGPL shared build. License text:'
+        echo 'https://www.gnu.org/licenses/lgpl-3.0.txt'
+    } >"$out_dir/FFMPEG-LICENSE.txt"
+fi
+
 cat >"$out_dir/NOTICE.txt" <<'EOF'
 Nocturn bundles these libraries only when the host FFmpeg is incompatible with
 JavaFX Media:
-  libavcodec.so.58, libavformat.so.58, libavutil.so.56, libswresample.so.3
-    from Arch Linux package ffmpeg4.4 (GPL-3.0-only), https://archlinux.org/packages/extra/x86_64/ffmpeg4.4/
-  libmfx.so.1
-    from Arch Linux package libmfx (MIT), https://archlinux.org/packages/extra/x86_64/libmfx/
-Sources: https://git.ffmpeg.org/ffmpeg.git (n4.4.8), https://github.com/Intel-Media-SDK/MediaSDK
+  libavcodec.so.60, libavformat.so.60, libavutil.so.58, libswresample.so.4
+    from BtbN FFmpeg-Builds ffmpeg-n6.1.3-linux64-lgpl-shared-6.1
+    (LGPL-3.0), built for glibc 2.28+:
+    https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2025-08-31-13-00/ffmpeg-n6.1.3-linux64-lgpl-shared-6.1.tar.xz
+Sources: https://ffmpeg.org/ and https://github.com/BtbN/FFmpeg-Builds
 EOF
-if [ ! -s "$cache_dir/GPL-3.0.txt" ]; then
-    if command -v curl >/dev/null 2>&1; then
-        curl -fsSL --retry 2 --max-time 60 -o "$cache_dir/GPL-3.0.txt.part" \
-            "https://www.gnu.org/licenses/gpl-3.0.txt" 2>/dev/null \
-            && mv -- "$cache_dir/GPL-3.0.txt.part" "$cache_dir/GPL-3.0.txt" \
-            || rm -f -- "$cache_dir/GPL-3.0.txt.part"
-    elif command -v wget >/dev/null 2>&1; then
-        wget -q --timeout=60 -O "$cache_dir/GPL-3.0.txt.part" \
-            "https://www.gnu.org/licenses/gpl-3.0.txt" 2>/dev/null \
-            && mv -- "$cache_dir/GPL-3.0.txt.part" "$cache_dir/GPL-3.0.txt" \
-            || rm -f -- "$cache_dir/GPL-3.0.txt.part"
-    fi
-fi
-if [ -s "$cache_dir/GPL-3.0.txt" ]; then
-    cp -- "$cache_dir/GPL-3.0.txt" "$out_dir/LICENSE.ffmpeg4.4.txt"
-else
-    {
-        echo 'FFmpeg 4.4 is licensed under GPL-3.0-only. The license text is available at:'
-        echo 'https://www.gnu.org/licenses/gpl-3.0.txt'
-        echo 'Source: https://git.ffmpeg.org/ffmpeg.git (tag n4.4.8)'
-    } >"$out_dir/LICENSE.ffmpeg4.4.txt"
-fi
 
-printf 'bundled-arch-ffmpeg4.4\n' >"$out_dir/.source"
-echo "Prepared JavaFX-Media-compatible FFmpeg libraries in $out_dir"
+printf 'bundled-btbn-ffmpeg6.1\n' >"$out_dir/.source"
+echo "Prepared portable JavaFX-Media-compatible FFmpeg libraries in $out_dir"

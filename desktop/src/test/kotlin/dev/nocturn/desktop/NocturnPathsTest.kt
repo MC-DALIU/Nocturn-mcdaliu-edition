@@ -40,4 +40,32 @@ class NocturnPathsTest {
         assertTrue(isSoftwareRendering(env = mapOf("SKIKO_RENDER_API" to "SOFTWARE_FAST"), property = "OPENGL"))
         assertFalse(isSoftwareRendering(env = mapOf("SKIKO_RENDER_API" to "OPENGL"), property = "SOFTWARE"))
     }
+
+    @Test
+    fun xfceDefaultsToSoftwareRendering() {
+        assertEquals(RENDER_MODE_SOFTWARE, defaultRenderMode(mapOf("XDG_CURRENT_DESKTOP" to "XFCE"), hasOpenGL = true))
+        assertEquals(RENDER_MODE_OPENGL, defaultRenderMode(emptyMap(), hasOpenGL = true))
+        assertEquals(RENDER_MODE_SOFTWARE, defaultRenderMode(emptyMap(), hasOpenGL = false))
+    }
+
+    @Test
+    fun initialWindowFitsAvailableScreenEvenAtHighScale() {
+        val small = initialWindowDimensions(screenWidth = 1280, screenHeight = 720, uiScale = 2f)
+        assertTrue(small.width <= 1248)
+        assertTrue(small.height <= 624)
+        assertTrue(small.minWidth <= small.width)
+        assertTrue(small.minHeight <= small.height)
+
+        val large = initialWindowDimensions(screenWidth = 3840, screenHeight = 2160, uiScale = 1f)
+        assertEquals(1240, large.width)
+        assertEquals(780, large.height)
+    }
+
+    @Test
+    fun openGlDetectionUsesGlxInfoThenDriFallback() {
+        assertTrue(detectOpenGLSupport({ "OpenGL version string: 4.6" }, { false }))
+        assertFalse(detectOpenGLSupport({ "Error: unable to open display" }, { true }))
+        assertTrue(detectOpenGLSupport({ null }, { true }))
+        assertFalse(detectOpenGLSupport({ null }, { false }))
+    }
 }

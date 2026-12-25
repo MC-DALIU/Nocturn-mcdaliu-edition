@@ -4,7 +4,7 @@ Nocturn MC-DALIU Edition 使用 Compose Desktop 绘制界面、JavaFX Media 播�
 
 ## 运行与打包
 
-前置条件：Linux x86_64、JDK 21（含 `jpackage`）、x64 Node.js 18+ 与 npm、python3。首次构建需要联网下载 Gradle 依赖；运行界面需要 GTK 3、X11（Wayland 下通过 XWayland）、OpenGL 与 GStreamer 1.0 音频组件。默认使用 OpenGL 加速；可在设置页切换为软件渲染，软件渲染会自动禁用动画效果。
+前置条件：Linux x86_64、JDK 21（含 `jpackage`）、x64 Node.js 18+ 与 npm、python3。首次构建需要联网下载 Gradle 依赖；运行界面需要 GTK 3、X11（Wayland 下通过 XWayland）、OpenGL 与 GStreamer 1.0 音频组件。默认使用 OpenGL 加速；XFCE 或未检测到可用 OpenGL 的环境默认软件渲染，可在设置页切换，软件渲染会自动禁用动画效果。
 
 在仓库根目录：
 
@@ -62,11 +62,11 @@ sudo pacman -U desktop/build/packages/nocturn-mcdaliu-edition-0.2.0-1-x86_64.pkg
 
 JavaFX Media 在 Linux 上使用 ALSA 输出；使用前需确保 ALSA 的 `default` 设备可用（例如安装 `pipewire-alsa`，或在 `~/.asoundrc` 中把 `pcm.!default` 与 `ctl.!default` 指向 `pipewire` / `pulse`）。播放时若提示 `Could not open audio device for playback`，可先加 `-Djfxmedia.loglevel=debug` 查看日志。
 
-JavaFX 21 的 Linux Media 后端只识别 FFmpeg `libavcodec` 54–60。宿主只有更新版本（如 Arch 的 FFmpeg 9 / `libavcodec.so.63`）时，`desktop/linux/prepare-media-libs.sh` 会自动下载 Arch 官方 `ffmpeg4.4` 与 `libmfx` 包中的兼容运行库到构建目录。Gradle 的 `:desktop:run`、`:desktop:audioSmoke` 与 `package.sh` 都会自动处理并设置 `LD_LIBRARY_PATH`；设置 `NOCTURN_SKIP_MEDIA_LIBS=1` 可跳过自动准备。
+JavaFX 21 的 Linux Media 后端只识别 FFmpeg `libavcodec` 54–60。宿主只有更新版本（如 Arch 的 FFmpeg 9 / `libavcodec.so.63`）时，`desktop/linux/prepare-media-libs.sh` 会自动下载面向 glibc 2.28+ 的 BtbN FFmpeg 6.1 LGPL 共享库到构建目录，避免不同发行版之间 FFmpeg 依赖 soname 或 glibc 版本不兼容。Gradle 的 `:desktop:run`、`:desktop:audioSmoke` 与 `package.sh` 都会自动处理并设置 `LD_LIBRARY_PATH`；设置 `NOCTURN_SKIP_MEDIA_LIBS=1` 可跳过自动准备。
 
 应用使用感知音量：界面 0–100% 通过 36 dB 对数曲线映射为音频增益（50% 约 −18 dB，100% 为满幅），底部播放条与全屏播放器音量区直接显示百分比（静音为 0%）。
 
-内存方面，桌面 JVM 默认使用 `-Xms32m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`；Coil 图片内存缓存上限为 64 MiB，Node 子进程使用 `--optimize-for-size --max-old-space-size=256`。渲染默认使用 OpenGL 加速；在设置页选择软件渲染后需要重启，届时会使用 Skia/JavaFX 软件管线并自动禁用动画效果。也可在启动前设置 `SKIKO_RENDER_API=SOFTWARE` 强制软件渲染。Compose/Skia、JavaFX 与 Node 的原生内存仍占基础常驻内存的主要部分；如果长时间使用后内存持续上涨而不是稳定在固定区间，再检查原生位图缓存与 JavaFX Media 资源。
+内存方面，桌面 JVM 默认使用 `-Xms32m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`；Coil 图片内存缓存上限为 64 MiB，Node 子进程使用 `--optimize-for-size --max-old-space-size=256`。渲染默认使用 OpenGL 加速；XFCE 环境默认软件渲染。在设置页选择后需要重启，届时会使用对应的 Skia/JavaFX 管线。软件渲染会自动禁用动画效果；也可在启动前设置 `SKIKO_RENDER_API=SOFTWARE` 强制软件渲染。窗口初始尺寸和最小尺寸会按可用屏幕钳制，低分辨率或高缩放下不会超过屏幕。Compose/Skia、JavaFX 与 Node 的原生内存仍占基础常驻内存的主要部分；如果长时间使用后内存持续上涨而不是稳定在固定区间，再检查原生位图缓存与 JavaFX Media 资源。
 
 设置页提供渲染模式切换（软件渲染 / OpenGL，重启生效）、播放设置、缓存上限与清理，以及版本、许可证与仓库链接。
 

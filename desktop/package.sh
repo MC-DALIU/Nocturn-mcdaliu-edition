@@ -213,7 +213,7 @@ jpackage_args=(
     --java-options '-XX:+UseSerialGC'
     --java-options '-XX:TieredStopAtLevel=1'
     --java-options '-Dskiko.renderApi=OPENGL'
-    --java-options '-Dprism.order=es2'
+    --java-options '-Dprism.order=sw'
     --java-options '-Dskiko.library.path=$APPDIR/../../assets/skiko'
     --jlink-options '--strip-debug --no-man-pages --no-header-files'
 )

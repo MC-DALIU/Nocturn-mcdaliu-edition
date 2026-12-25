@@ -7,10 +7,12 @@ import dev.nocturn.app.data.model.Lyrics
 import dev.nocturn.app.data.toPlayerLyrics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
 import kotlin.math.roundToInt
@@ -36,6 +38,8 @@ internal class DesktopPlayer(
     private val audio = DesktopAudio()
     private var playback: Job? = null
     private var lyricsJob: Job? = null
+    private var prefetchJob: Job? = null
+    private var loadingWatchdog: Job? = null
     var active by mutableStateOf(false)
         private set
     var queue by mutableStateOf(emptyList<Track>())
@@ -170,6 +174,10 @@ internal class DesktopPlayer(
     fun restorePlayback(state: PlaybackState) {
         playback?.cancel()
         playback = null
+        prefetchJob?.cancel()
+        prefetchJob = null
+        loadingWatchdog?.cancel()
+        loadingWatchdog = null
         lyricsJob?.cancel()
         lyricsJob = null
         audio.stop()
@@ -247,6 +255,10 @@ internal class DesktopPlayer(
             playback?.cancel()
             lyricsJob?.cancel()
             lyricsJob = null
+            prefetchJob?.cancel()
+            prefetchJob = null
+            loadingWatchdog?.cancel()
+            loadingWatchdog = null
             audio.stop()
             cancelSleep()
             current = null
@@ -276,6 +288,10 @@ internal class DesktopPlayer(
         playback?.cancel()
         lyricsJob?.cancel()
         lyricsJob = null
+        prefetchJob?.cancel()
+        prefetchJob = null
+        loadingWatchdog?.cancel()
+        loadingWatchdog = null
         audio.stop()
         active = false
         pendingSeekMs = startAt
@@ -288,6 +304,8 @@ internal class DesktopPlayer(
         lyrics = null
 
         fun failed(message: String) {
+            loadingWatchdog?.cancel()
+            loadingWatchdog = null
             loading = false
             active = false
             pendingSeekMs = 0L
@@ -360,8 +378,11 @@ internal class DesktopPlayer(
                 speed = speed,
                 onUpdate = {
                     if (it.playing && !active) {
+                        loadingWatchdog?.cancel()
+                        loadingWatchdog = null
                         active = true
                         onPlayed(track)
+                        prefetchNext()
                         if (pendingSeekMs > 0L) {
                             val target = pendingSeekMs
                             pendingSeekMs = 0L
@@ -389,13 +410,70 @@ internal class DesktopPlayer(
                 onError = { failed("播放失败，请检查音源和音频设备后重试") },
             )
         }
+        if (loading) {
+            loadingWatchdog = scope.launch {
+                delay(60_000)
+                if (loading && current?.key == track.key) {
+                    playback?.cancel()
+                    audio.stop()
+                    failed("加载音频超时，请检查网络后重试")
+                }
+            }
+        }
     }
 
     override fun close() {
         cancelSleep()
         playback?.cancel()
         lyricsJob?.cancel()
+        prefetchJob?.cancel()
+        loadingWatchdog?.cancel()
         audio.close()
+    }
+
+    private fun prefetchNext() {
+        val cache = audioCache ?: return
+        val track = nextTrackForPrefetch() ?: return
+        if (track.file != null || track.id == null || track.id <= 0L) return
+        prefetchJob?.cancel()
+        prefetchJob = scope.launch {
+            try {
+                val source = music.source(track) ?: return@launch
+                if (source.uri.scheme != "https") return@launch
+                if (cache.lookup(track, source.trial, source.uri) != null) return@launch
+                val suffix = if (source.uri.path.endsWith(".m4a", ignoreCase = true)) ".m4a" else ".mp3"
+                val file = try {
+                    Files.createTempFile("nocturn-prefetch-${ProcessHandle.current().pid()}-", suffix)
+                } catch (_: java.io.IOException) {
+                    return@launch
+                }
+                try {
+                    preparePlaybackFile(source.uri, file)
+                    ensureActive()
+                    withContext(Dispatchers.IO) {
+                        cache.store(track, source.trial, source.uri, file.toFile())
+                    }
+                } finally {
+                    if (file.toFile().exists()) file.toFile().delete()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Prefetch is best-effort; the normal load path still runs on advance.
+            }
+        }
+    }
+
+    private fun nextTrackForPrefetch(): Track? {
+        if (queue.isEmpty()) return null
+        val index = queue.indexOf(current)
+        if (index < 0) return null
+        return when {
+            pendingNext != null -> pendingNext
+            mode == PlayMode.Single || mode == PlayMode.Shuffle -> null
+            mode == PlayMode.Order && index == queue.lastIndex -> null
+            else -> queue[(index + 1).mod(queue.size)]
+        }
     }
 
     private fun loadLyrics(track: Track): Job = scope.launch {

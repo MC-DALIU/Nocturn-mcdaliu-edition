@@ -94,6 +94,18 @@ Description: Nocturn MC-DALIU Edition desktop music player
 EOF
 chmod 0644 -- "$payload/DEBIAN/control"
 
+cat >"$payload/DEBIAN/postinst" <<'EOF'
+#!/bin/sh
+set -e
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+fi
+EOF
+chmod 0755 -- "$payload/DEBIAN/postinst"
+
 package_file="$output_dir/${pkgname}_${app_version}-${pkgrel}_amd64.deb"
 step 'Running dpkg-deb'
 rm -f -- "$package_file"

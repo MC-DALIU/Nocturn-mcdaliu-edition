@@ -52,7 +52,6 @@ import java.awt.Dimension
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.GraphicsEnvironment
-import kotlin.math.roundToInt
 import okio.Path.Companion.toOkioPath
 
 fun main() {
@@ -64,9 +63,10 @@ fun main() {
         val screen = remember { GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
         // Compose Desktop sends WindowState dp values to AWT as raw pixels. Scale the window
         // here, then provide the same density to the Compose content so the layout matches.
+        val dimensions = initialWindowDimensions(screen.width, screen.height, uiScale)
         val state = rememberWindowState(
-            width = (minOf(screen.width / uiScale - 32f, 1240f) * uiScale).roundToInt().dp,
-            height = (minOf(screen.height / uiScale - 32f, 816f) * uiScale).roundToInt().dp,
+            width = dimensions.width.dp,
+            height = dimensions.height.dp,
         )
         val shortcuts = remember { WindowShortcuts() }
         var windowVisible by remember { mutableStateOf(true) }
@@ -87,12 +87,13 @@ fun main() {
             },
             title = APP_DISPLAY_NAME, state = state, visible = windowVisible,
             icon = painterResource("logo.png"),
+            resizable = true,
             onPreviewKeyEvent = shortcuts::dispatch,
         ) {
             LaunchedEffect(window) {
                 mainWindow.value = window
                 AppIconResources.load()?.let { window.iconImage = it }
-                window.minimumSize = Dimension((500f * uiScale).roundToInt(), (450f * uiScale).roundToInt())
+                window.minimumSize = Dimension(dimensions.minWidth, dimensions.minHeight)
             }
             CompositionLocalProvider(
                 LocalDensity provides Density(uiScale, fontScale = 1f),
@@ -105,16 +106,25 @@ fun main() {
 }
 
 private fun applyRendererPreference() {
-    val mode = runCatching {
+    val saved = runCatching {
         val file = java.io.File(desktopDataFolder(), "library.json")
-        if (file.isFile) LibraryData.decode(file.readText()).renderMode else RENDER_MODE_OPENGL
-    }.getOrDefault(RENDER_MODE_OPENGL)
+        if (file.isFile) LibraryData.decode(file.readText()) else null
+    }.getOrNull()
+    val env = System.getenv("SKIKO_RENDER_API").orEmpty().trim().uppercase()
+    val mode = when {
+        env.startsWith("SOFTWARE") -> RENDER_MODE_SOFTWARE
+        env.startsWith("OPENGL") -> RENDER_MODE_OPENGL
+        saved?.renderModeExplicit == true -> saved.renderMode
+        saved?.renderMode == RENDER_MODE_SOFTWARE -> RENDER_MODE_SOFTWARE
+        else -> defaultRenderMode()
+    }
+    // JavaFX only hosts the audio/MediaPlayer bridge here. Its software pipeline works
+    // without GL and avoids "no suitable pipeline" failures on headless/VMs.
+    System.setProperty("prism.order", "sw")
     if (mode == RENDER_MODE_OPENGL) {
         System.setProperty("skiko.renderApi", "OPENGL")
-        System.setProperty("prism.order", "es2")
     } else {
         System.setProperty("skiko.renderApi", "SOFTWARE")
-        System.setProperty("prism.order", "sw")
     }
 }
 
@@ -294,6 +304,7 @@ internal class DesktopState(
     var queueOpen by mutableStateOf(false)
     var help by mutableStateOf(false)
     var openFiles: () -> Unit = {}
+    var toggleMaximize: () -> Unit = {}
     var searchFocus by mutableIntStateOf(0)
     val focus = FocusRequester()
     var editing by mutableStateOf(false)
@@ -1016,6 +1027,13 @@ private fun NocturnDesktop(
     }
     SideEffect {
         ui.openFiles = ::openFiles
+        ui.toggleMaximize = {
+            window.extendedState = if (window.extendedState and Frame.MAXIMIZED_BOTH == Frame.MAXIMIZED_BOTH) {
+                Frame.NORMAL
+            } else {
+                Frame.MAXIMIZED_BOTH
+            }
+        }
         shortcuts.handler = ::shortcut
     }
     DesktopShell(ui, snackbar)

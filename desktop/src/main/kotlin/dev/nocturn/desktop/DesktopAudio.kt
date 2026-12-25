@@ -1,6 +1,7 @@
 package dev.nocturn.desktop
 
 import javafx.application.Platform
+import javafx.beans.value.ChangeListener
 import javafx.scene.media.Media
 import javafx.scene.media.MediaPlayer
 import javafx.util.Duration
@@ -125,6 +126,11 @@ internal class DesktopAudio : AutoCloseable {
         // Everything touching MediaPlayer runs on the JavaFX application thread.
         var player: MediaPlayer? = null
             private set
+        private var media: Media? = null
+        private var timeListener: ChangeListener<Duration>? = null
+        private var released = false
+        @Volatile
+        private var completed = false
 
         fun runOnFx(action: Track.() -> Unit) {
             Platform.runLater {
@@ -141,6 +147,7 @@ internal class DesktopAudio : AutoCloseable {
 
         fun open(uri: URI, volume: Float, speed: Float) {
             val media = Media(uri.toASCIIString())
+            this.media = media
             val active = MediaPlayer(media)
             player = active
             active.rate = speed.toDouble()
@@ -153,7 +160,9 @@ internal class DesktopAudio : AutoCloseable {
             active.setOnPlaying { report() }
             active.setOnPaused { report() }
             active.setOnStalled { report() }
-            active.currentTimeProperty().addListener { _, _, _ -> report() }
+            val listener = ChangeListener<Duration> { _, _, _ -> report() }
+            timeListener = listener
+            active.currentTimeProperty().addListener(listener)
             if (active.error != null || media.error != null) failed.run() else active.play()
         }
 
@@ -163,6 +172,7 @@ internal class DesktopAudio : AutoCloseable {
         }
 
         private fun report() {
+            if (current !== this) return
             val active = player ?: return
             val status = active.status
             val progress = AudioProgress(
@@ -184,13 +194,25 @@ internal class DesktopAudio : AutoCloseable {
         }
 
         fun release() {
+            if (released) return
+            released = true
             val active = player
             player = null
+            timeListener?.let { active?.currentTimeProperty()?.removeListener(it) }
+            timeListener = null
+            active?.setOnEndOfMedia(null)
+            active?.onError = null
+            active?.onHalted = null
+            media?.onError = null
+            media = null
+            active?.stop()
             active?.dispose()
             temporaryFile?.toFile()?.let { if (!it.delete() && it.exists()) it.deleteOnExit() }
         }
 
         fun finish(success: Boolean) {
+            if (completed) return
+            completed = true
             release()
             SwingUtilities.invokeLater {
                 if (current !== this) return@invokeLater

@@ -21,7 +21,7 @@ Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客�
 
 ## 音频播放
 
-- JavaFX 21 Media 在 Linux 只识别 FFmpeg `libavcodec` 54–60；宿主只有更新的 FFmpeg（如 Arch 的 9.x / `libavcodec.so.63`）时，`desktop/linux/prepare-media-libs.sh` 准备兼容的 `ffmpeg4.4` 与 `libmfx` 运行库。
+- JavaFX 21 Media 在 Linux 只识别 FFmpeg `libavcodec` 54–60；宿主只有更新的 FFmpeg（如 Arch 的 9.x / `libavcodec.so.63`）时，`desktop/linux/prepare-media-libs.sh` 准备面向 glibc 2.28+ 的 BtbN FFmpeg 6.1 LGPL 共享库。
 - Gradle 的 `:desktop:run` / `:desktop:audioSmoke` 自动准备媒体库并设置 `LD_LIBRARY_PATH`；打包镜像放在 `assets/media-libs` 并由启动器包装脚本注入。
 - 设置 `NOCTURN_SKIP_MEDIA_LIBS=1` 可跳过自动准备。
 - 系统需要可用的 ALSA 默认输出（例如 PipeWire 的 ALSA 插件）；此要求记录在 `desktop/README.md`。
@@ -34,7 +34,7 @@ Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客�
 - 全屏播放器通过 `Modifier.fillMaxSize()` 让共享 `NowPlayingLayout` 的居中约束生效，窗口最大化或拉宽时内容保持居中。
 - 鼠标滚轮在底部播放条与全屏播放器音量区每次调节 1%。
 - 共享界面源码位于 `desktop/src/main/kotlin/dev/nocturn/app`，JVM 适配位于 `desktop/src/main/kotlin/dev/nocturn/desktop` 及同包下的 `Desktop*` 文件。
-- JVM 使用 `-Xms32m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`，默认使用 OpenGL 加速；设置页可切换为软件渲染，软件渲染会禁用动画效果。Coil 图片内存缓存上限 64 MiB；Node 子进程使用 `--optimize-for-size --max-old-space-size=256`。
+- JVM 使用 `-Xms32m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`，默认使用 OpenGL 加速；XFCE 环境默认软件渲染，设置页可切换。软件渲染会禁用动画效果。窗口初始尺寸与最小尺寸按可用屏幕钳制。Coil 图片内存缓存上限 64 MiB；Node 子进程使用 `--optimize-for-size --max-old-space-size=256`。
 
 ## 播放状态记忆
 
@@ -68,7 +68,7 @@ Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客�
 
 ## 验证记录
 
-- `./gradlew :desktop:test :local-api:hostTest` 通过；桌面测试 67 项、LocalAPI 客户端测试 65 项，0 失败 0 跳过。
+- `./gradlew :desktop:test :local-api:hostTest` 通过；桌面测试 70 项、LocalAPI 客户端测试 65 项，0 失败 0 跳过。
 - `local-api-node`：`npm ci && npm test`，62 项通过。
 - `./gradlew :desktop:audioSmoke` 通过。
 - `./desktop/package.sh` 生成镜像并通过启动脚本验证。
