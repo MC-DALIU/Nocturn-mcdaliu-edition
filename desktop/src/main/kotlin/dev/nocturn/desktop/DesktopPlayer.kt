@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.nocturn.app.data.model.Lyrics
 import dev.nocturn.app.data.toPlayerLyrics
+import dev.nocturn.localapi.client.AudioQuality
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +49,8 @@ internal class DesktopPlayer(
         private set
     var lyrics by mutableStateOf<Lyrics?>(null)
         private set
+    var lyricsFailed by mutableStateOf(false)
+        private set
     var loading by mutableStateOf(false)
         private set
     var trial by mutableStateOf(false)
@@ -64,6 +67,7 @@ internal class DesktopPlayer(
 
     var showTranslation by mutableStateOf(true)
     var showRomanization by mutableStateOf(false)
+    var quality by mutableStateOf(AudioQuality.Standard)
     var speed by mutableStateOf(1f)
         private set
     var stopAtEnd by mutableStateOf(false)
@@ -186,6 +190,7 @@ internal class DesktopPlayer(
         loading = false
         trial = false
         lyrics = null
+        lyricsFailed = false
         pendingSeekMs = 0L
         level = state.volume.coerceIn(0f, 1f)
         muted = state.muted
@@ -266,6 +271,7 @@ internal class DesktopPlayer(
             active = false
             loading = false
             lyrics = null
+            lyricsFailed = false
         }
     }
 
@@ -302,6 +308,7 @@ internal class DesktopPlayer(
         current = track
         queue = tracks
         lyrics = null
+        lyricsFailed = false
 
         fun failed(message: String) {
             loadingWatchdog?.cancel()
@@ -315,17 +322,21 @@ internal class DesktopPlayer(
 
         playback = scope.launch {
             launch {
-                lyrics = try {
+                val loaded = try {
                     music.lyrics(track).toPlayerLyrics().also { ensureActive() }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     ensureActive()
-                    Lyrics.EMPTY
+                    null
+                }
+                if (current?.key == track.key) {
+                    lyrics = loaded ?: Lyrics.EMPTY
+                    lyricsFailed = loaded == null
                 }
             }
             val source = try {
-                music.source(track)
+                music.source(track, quality)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -342,7 +353,7 @@ internal class DesktopPlayer(
             var playbackFile: File? = null
             var temporary: java.nio.file.Path? = null
             if (source.uri.scheme == "https") {
-                val cached = audioCache?.lookup(track, source.trial, source.uri)
+                val cached = audioCache?.lookup(track, source.trial, source.uri, quality)
                 if (cached != null) {
                     playbackFile = cached
                 } else {
@@ -356,7 +367,7 @@ internal class DesktopPlayer(
                     try {
                         preparePlaybackFile(source.uri, file)
                         ensureActive()
-                        val stored = audioCache?.store(track, source.trial, source.uri, file.toFile())
+                        val stored = audioCache?.store(track, source.trial, source.uri, file.toFile(), quality)
                         if (stored != null) {
                             playbackFile = stored
                         } else {
@@ -438,9 +449,9 @@ internal class DesktopPlayer(
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
             try {
-                val source = music.source(track) ?: return@launch
+                val source = music.source(track, quality) ?: return@launch
                 if (source.uri.scheme != "https") return@launch
-                if (cache.lookup(track, source.trial, source.uri) != null) return@launch
+                if (cache.lookup(track, source.trial, source.uri, quality) != null) return@launch
                 val suffix = if (source.uri.path.endsWith(".m4a", ignoreCase = true)) ".m4a" else ".mp3"
                 val file = try {
                     Files.createTempFile("nocturn-prefetch-${ProcessHandle.current().pid()}-", suffix)
@@ -451,7 +462,7 @@ internal class DesktopPlayer(
                     preparePlaybackFile(source.uri, file)
                     ensureActive()
                     withContext(Dispatchers.IO) {
-                        cache.store(track, source.trial, source.uri, file.toFile())
+                        cache.store(track, source.trial, source.uri, file.toFile(), quality)
                     }
                 } finally {
                     if (file.toFile().exists()) file.toFile().delete()
@@ -482,8 +493,17 @@ internal class DesktopPlayer(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            Lyrics.EMPTY
+            null
         }
-        if (current?.key == track.key) lyrics = loaded
+        if (current?.key == track.key) {
+            lyrics = loaded ?: Lyrics.EMPTY
+            lyricsFailed = loaded == null
+        }
+    }
+
+    fun reloadLyrics() {
+        val track = current ?: return
+        lyricsJob?.cancel()
+        lyricsJob = loadLyrics(track)
     }
 }

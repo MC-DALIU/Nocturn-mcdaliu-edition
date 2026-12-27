@@ -22,12 +22,26 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun Home(ui: DesktopState) {
-    val songs = ui.discovery.tracks
+    val songs = ui.homePersonalized.ifEmpty { ui.discovery.tracks }
+    val daily = ui.homeDaily
+    val radar = ui.recommended.firstOrNull { it.name.contains("雷达") }
+        ?: ui.recommended.firstOrNull()
+        ?: ui.charts.firstOrNull()
     val hero = listOf(
-        Playlist(DesktopState.DAILY, "每日推荐", songs.getOrNull(1)?.cover,
-            if (ui.music.profile == null) "登录后查看专属推荐" else "今天为你精选"),
-        Playlist(DesktopState.NEW, "新歌速递", songs.firstOrNull()?.cover, "今日上新 · " + songs.size + " 首"),
-    ) + ui.charts.take(4)
+        Playlist(DesktopState.DAILY, "每日推荐", daily.firstOrNull()?.cover ?: songs.getOrNull(1)?.cover,
+            if (ui.music.profile == null) "登录后查看专属推荐"
+            else if (daily.isNotEmpty()) "每天更新，共 ${daily.size} 首" else "每天更新"),
+        Playlist(radar?.id ?: DesktopState.NEW, "私人雷达", radar?.cover ?: songs.firstOrNull()?.cover,
+            "根据你的喜好推荐"),
+        Playlist(DesktopState.DISCOVERY, "私人漫游", songs.firstOrNull()?.cover,
+            if (ui.music.profile != null) "为你精选" else "探索推荐歌曲"),
+    )
+    val gridTitle = when {
+        ui.music.profile != null && ui.homePersonalized.isNotEmpty() -> "根据你喜欢的内容推荐"
+        ui.homePersonalized.isNotEmpty() -> "歌曲推荐"
+        else -> "热歌速递"
+    }
+    val gridSubtitle = if (ui.homePersonalized.isEmpty()) "近期热门" else null
     val scroll = ui.lists.getValue(Destination.Home)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = if (maxWidth >= dev.nocturn.app.ui.components.SongListDensity.pairThreshold * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 1
@@ -40,9 +54,11 @@ internal fun Home(ui: DesktopState) {
                 Row(Modifier.padding(start = 20.dp, top = 18.dp, end = 12.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("新歌推荐", style = MaterialTheme.typography.titleLarge)
-                        Text("为你精选的新歌", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(gridTitle, style = MaterialTheme.typography.titleLarge)
+                        gridSubtitle?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     if (pages > 1) {
                         ActionIcon(Icons.Outlined.ChevronLeft, "上一组", page > 0) { page-- }
@@ -51,7 +67,7 @@ internal fun Home(ui: DesktopState) {
                     }
                 }
             }
-            if (songs.isEmpty()) item { PageStatus(ui.discovery, "暂无新歌", ui::reload) }
+            if (songs.isEmpty()) item { PageStatus(ui.discovery, "暂无推荐", ui::reload) }
             else items(3) { row ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     repeat(columns) { col ->
@@ -62,7 +78,7 @@ internal fun Home(ui: DesktopState) {
                 }
             }
             if (ui.recommended.isNotEmpty()) item {
-                Section("为你推荐")
+                Section("歌单推荐")
                 Shelf(2, ui.recommended, ui)
             }
             if (ui.charts.isNotEmpty()) item {
@@ -90,10 +106,11 @@ internal fun Shelf(section: Int, items: List<Playlist>, ui: DesktopState, featur
         val slots = ((maxWidth.value - 28) / (if (featured) 188 else 162) / scale).toInt()
             .coerceIn(2, items.size.coerceAtLeast(2))
         val width = with(androidx.compose.ui.platform.LocalDensity.current) {
-            ((constraints.maxWidth - 20.dp.roundToPx() * 2 - gap.roundToPx() * (slots - 1)) / slots).toDp()
-                .coerceIn(144.dp, 216.dp * scale)
+            val calculated = ((constraints.maxWidth - 20.dp.roundToPx() * 2 - gap.roundToPx() * (slots - 1)) / slots).toDp()
+            val capped = if (featured) calculated else calculated.coerceAtMost(230.dp * scale)
+            capped.coerceAtLeast(144.dp)
         }
-        val height = if (featured) width * 1.14f else width
+        val height = if (featured) (width * 1.22f).coerceAtMost(208.dp * scale) else width
         val colors = MaterialTheme.colorScheme
         LazyRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp), state = state,
             horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -163,6 +180,10 @@ internal fun MyLibrary(ui: DesktopState) {
     val data = ui.library.data
     val profile = ui.music.profile
     val colors = MaterialTheme.colorScheme
+    var filter by remember { mutableStateOf("") }
+    val filteredPlaylists = if (filter.isBlank()) ui.mine else ui.mine.filter {
+        it.name.contains(filter.trim(), ignoreCase = true)
+    }
     LazyColumn(Modifier.fillMaxSize(), state = ui.lists.getValue(Destination.Mine),
         contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
@@ -176,9 +197,23 @@ internal fun MyLibrary(ui: DesktopState) {
                             style = MaterialTheme.typography.headlineSmall)
                         Text(if (profile == null) "登录查看每日推荐和云端歌单" else if (ui.music.sessionSaved) "已登录网易云音乐" else "仅本次登录",
                             color = colors.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
+                        vipLabel(profile?.vipLevel ?: 0)?.let { label ->
+                            Spacer(Modifier.height(4.dp))
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = colors.tertiaryContainer,
+                            ) {
+                                Text(
+                                    label,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    color = colors.onTertiaryContainer,
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                        }
                     }
                     FilledTonalButton({ if (profile == null) ui.login = true else ui.signOut() }) {
-                        Text(if (profile == null) "扫码登录" else "退出登录")
+                        Text(if (profile == null) "登录" else "退出登录")
                     }
                 }
             }
@@ -207,7 +242,23 @@ internal fun MyLibrary(ui: DesktopState) {
         }
         if (profile != null) item {
             Section("我的歌单")
-            if (ui.mine.isNotEmpty()) Shelf(4, ui.mine, ui)
+            if (ui.mine.isNotEmpty()) {
+                OutlinedTextField(
+                    value = filter,
+                    onValueChange = { filter = it.take(80) },
+                    singleLine = true,
+                    label = { Text("筛选歌单") },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                    trailingIcon = {
+                        if (filter.isNotEmpty()) {
+                            ActionIcon(Icons.Outlined.Close, "清除筛选") { filter = "" }
+                        }
+                    },
+                )
+                if (filteredPlaylists.isNotEmpty()) Shelf(4, filteredPlaylists, ui)
+                else Text("没有匹配的歌单", Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    color = colors.onSurfaceVariant)
+            }
             else TextButton(ui::reload, Modifier.padding(start = 12.dp)) { Text("刷新云端歌单") }
         }
         item {
@@ -218,6 +269,9 @@ internal fun MyLibrary(ui: DesktopState) {
         }
     }
 }
+
+private fun vipLabel(vipLevel: Int): String? =
+    if (vipLevel > 0) "黑胶 VIP" else null
 
 @Composable
 internal fun SearchSuggestions(ui: DesktopState) {

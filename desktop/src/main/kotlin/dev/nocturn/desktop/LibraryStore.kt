@@ -19,6 +19,8 @@ internal data class LibraryData(
     val autoClaimFreeListen: Boolean = false,
     val cacheLimitMb: Int = 512,
     val renderModeExplicit: Boolean = false,
+    val rememberLogin: Boolean = true,
+    val palette: String = "m3e",
 ) {
     fun encode() = buildJsonObject {
         put("dark", dark)
@@ -27,6 +29,8 @@ internal data class LibraryData(
         put("autoClaimFreeListen", autoClaimFreeListen)
         put("cacheLimitMb", cacheLimitMb)
         put("renderModeExplicit", renderModeExplicit)
+        put("rememberLogin", rememberLogin)
+        put("palette", palette)
         put("searches", JsonArray(searches.map(::JsonPrimitive)))
         fun encodeTracks(items: List<Track>) = JsonArray(items.map { track ->
             buildJsonObject {
@@ -76,7 +80,9 @@ internal data class LibraryData(
                 data.string("freeListenEntryUnlocked")?.toBooleanStrictOrNull() ?: false,
                 data.string("autoClaimFreeListen")?.toBooleanStrictOrNull() ?: false,
                 data.string("cacheLimitMb")?.toIntOrNull()?.coerceIn(128, 8192) ?: 512,
-                data.string("renderModeExplicit")?.toBooleanStrictOrNull() ?: false)
+                data.string("renderModeExplicit")?.toBooleanStrictOrNull() ?: false,
+                data.string("rememberLogin")?.toBooleanStrictOrNull() ?: true,
+                data.string("palette")?.takeIf { key -> paletteOptions.any { it.id == key } } ?: "m3e")
         }
     }
 }

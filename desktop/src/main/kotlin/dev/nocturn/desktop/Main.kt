@@ -73,12 +73,15 @@ fun main() {
         val mainWindow = remember { mutableStateOf<java.awt.Window?>(null) }
         val showMainWindow: () -> Unit = {
             windowVisible = true
-            mainWindow.value?.let { window ->
-                (window as? Frame)?.let {
-                    if (it.extendedState == Frame.ICONIFIED) it.extendedState = Frame.NORMAL
+            javax.swing.SwingUtilities.invokeLater {
+                mainWindow.value?.let { window ->
+                    if (!window.isVisible) window.isVisible = true
+                    (window as? Frame)?.let {
+                        if (it.extendedState and Frame.ICONIFIED != 0) it.extendedState = Frame.NORMAL
+                    }
+                    window.toFront()
+                    window.requestFocus()
                 }
-                window.toFront()
-                window.requestFocus()
             }
         }
         Window(
@@ -262,8 +265,17 @@ internal class DesktopState(
     val dataDir: String = desktopDataFolder(),
     val notify: (String) -> Unit,
 ) {
+    init {
+        music.rememberLogin = library.data.rememberLogin
+    }
     val discovery = SongPage()
     val results = SongPage()
+    var searchTab by mutableStateOf(SearchTab.Songs)
+    var searchCollections by mutableStateOf(emptyList<SearchCollection>())
+    var searchCollectionsLoading by mutableStateOf(false)
+    var searchCollectionsError by mutableStateOf<String?>(null)
+    var searchCollectionsOffset by mutableStateOf<Int?>(null)
+    private var searchCollectionsRequest: Job? = null
     val detail = SongPage()
     val liked = SongPage()
     var likedOffset by mutableStateOf<Int?>(null)
@@ -283,6 +295,8 @@ internal class DesktopState(
     var albumError by mutableStateOf<String?>(null)
     var charts by mutableStateOf(emptyList<Playlist>())
     var recommended by mutableStateOf(emptyList<Playlist>())
+    var homeDaily by mutableStateOf(emptyList<Track>())
+    var homePersonalized by mutableStateOf(emptyList<Track>())
     var mine by mutableStateOf(emptyList<Playlist>())
     var hot by mutableStateOf(emptyList<String>())
     var query by mutableStateOf("")
@@ -301,6 +315,7 @@ internal class DesktopState(
     var login by mutableStateOf(false)
     var lyrics by mutableStateOf(false)
     var fullPlayer by mutableStateOf(false)
+    var volumeOpen by mutableStateOf(false)
     var queueOpen by mutableStateOf(false)
     var help by mutableStateOf(false)
     var openFiles: () -> Unit = {}
@@ -664,6 +679,7 @@ internal class DesktopState(
         detail.clear()
         filter = ""
         fullPlayer = false
+        volumeOpen = false
         queueOpen = false
         if (target == Destination.Liked) loadLiked()
         if (target == Destination.Search) {
@@ -678,19 +694,63 @@ internal class DesktopState(
         if (text.isBlank()) return
         if (offset == 0) {
             navigate(Destination.Search)
+            searchTab = SearchTab.Songs
             submitted = text
             query = text
             results.clear()
             searchOffset = null
+            searchCollectionsRequest?.cancel()
+            searchCollections = emptyList()
+            searchCollectionsLoading = false
+            searchCollectionsError = null
+            searchCollectionsOffset = null
             val history = (listOf(text) + library.data.searches).distinct().take(12)
             library.save(library.data.copy(searches = history))
             scope.launch { lists.getValue(Destination.Search).scrollToItem(0) }
         }
-        results.load(scope) {
-            val page = music.search(text, offset)
-            currentCoroutineContext().ensureActive()
-            searchOffset = (offset + 30).takeIf { page.hasMore == true && page.songs.isNotEmpty() && it <= 100_000 }
-            (results.tracks + page.songs.map { Track.online(it) }).distinctBy { it.key }
+        loadSearch(text, offset)
+    }
+
+    fun selectSearchTab(tab: SearchTab) {
+        if (searchTab == tab) return
+        searchTab = tab
+        results.clear()
+        searchOffset = null
+        searchCollectionsRequest?.cancel()
+        searchCollections = emptyList()
+        searchCollectionsLoading = false
+        searchCollectionsError = null
+        searchCollectionsOffset = null
+        if (submitted.isNotBlank()) loadSearch(submitted, 0)
+    }
+
+    private fun loadSearch(text: String, offset: Int) {
+        if (searchTab == SearchTab.Songs) {
+            results.load(scope) {
+                val page = music.search(text, offset)
+                currentCoroutineContext().ensureActive()
+                searchOffset = (offset + 30).takeIf { page.hasMore == true && page.songs.isNotEmpty() && it <= 100_000 }
+                (results.tracks + page.songs.map { Track.online(it) }).distinctBy { it.key }
+            }
+            return
+        }
+        searchCollectionsRequest?.cancel()
+        searchCollectionsLoading = true
+        searchCollectionsError = null
+        searchCollectionsRequest = scope.launch {
+            try {
+                val page = music.searchCollections(text, searchTab, offset)
+                currentCoroutineContext().ensureActive()
+                searchCollections = if (offset == 0) page.items
+                else (searchCollections + page.items).distinctBy { it.id }
+                searchCollectionsOffset = page.nextOffset
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                searchCollectionsError = "搜索失败，请检查网络后重试"
+            } finally {
+                if (isActive) searchCollectionsLoading = false
+            }
         }
     }
 
@@ -706,9 +766,13 @@ internal class DesktopState(
             filter = ""
             scope.launch { detailScroll.scrollToItem(0) }
         }
-        if (item.id == DAILY || item.id == NEW) {
+        if (item.id == DAILY || item.id == NEW || item.id == DISCOVERY) {
             detail.load(scope) {
-                if (item.id == DAILY) music.daily() else discovery.tracks.ifEmpty { music.discover() }
+                when (item.id) {
+                    DAILY -> music.daily()
+                    DISCOVERY -> discovery.tracks.ifEmpty { music.discover() }
+                    else -> discovery.tracks.ifEmpty { music.discover() }
+                }
             }
             return
         }
@@ -741,6 +805,7 @@ internal class DesktopState(
                 when (item.id) {
                     DAILY -> tracks = music.daily()
                     NEW -> tracks = discovery.tracks.ifEmpty { music.discover() }
+                    DISCOVERY -> tracks = discovery.tracks.ifEmpty { music.discover() }
                     else -> {
                         val page = music.playlist(item.id, 0)
                         tracks = page.songs.map { Track.online(it) }
@@ -806,13 +871,16 @@ internal class DesktopState(
         shelves = scope.launch {
             launch { optional { charts = music.charts() } }
             launch { optional { recommended = music.recommendations() } }
+            launch { optional { homePersonalized = music.homeSongs() } }
             if (music.profile != null) {
                 launch { optional { likedIds = music.likedSongIds() } }
                 launch { optional { mine = music.library() } }
+                launch { optional { homeDaily = music.daily() } }
             } else {
                 likedIds = emptySet()
                 liked.clear()
                 likedOffset = null
+                homeDaily = emptyList()
             }
         }
         if (music.profile != null && selected == Destination.Liked && playlist == null) loadLiked()
@@ -826,6 +894,8 @@ internal class DesktopState(
         liked.clear()
         likedOffset = null
         mine = emptyList()
+        homeDaily = emptyList()
+        homePersonalized = emptyList()
         recommended = emptyList()
         freeListenMonitor?.cancel()
         freeListenRights = null
@@ -864,6 +934,7 @@ internal class DesktopState(
     companion object {
         const val DAILY = -1L
         const val NEW = -2L
+        const val DISCOVERY = -3L
     }
 }
 
@@ -1049,7 +1120,7 @@ internal fun DesktopShell(ui: DesktopState, snackbar: SnackbarHostState) {
     val queue = { ui.queueOpen = !ui.queueOpen }
     val animationsEnabled = LocalAnimationsEnabled.current
     MaterialExpressiveTheme(
-        colorScheme = if (ui.library.data.dark) M3eDarkColors else M3eLightColors,
+        colorScheme = colorSchemeFor(ui.library.data.palette, ui.library.data.dark),
         typography = NocturnTypography, shapes = NocturnShapes,
         motionScheme = if (animationsEnabled) MotionScheme.expressive() else InstantMotionScheme,
     ) {
@@ -1090,6 +1161,7 @@ internal fun DesktopShell(ui: DesktopState, snackbar: SnackbarHostState) {
                                         ui.selected == Destination.Mine -> MyLibrary(ui)
                                         ui.selected == Destination.Settings -> SettingsScreen(ui)
                                         ui.selected == Destination.Search && ui.submitted.isEmpty() -> SearchSuggestions(ui)
+                                        ui.selected == Destination.Search -> SearchResultScreen(ui)
                                         else -> TrackList(ui)
                                     }
                                 }

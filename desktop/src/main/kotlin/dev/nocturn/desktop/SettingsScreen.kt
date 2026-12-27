@@ -2,7 +2,9 @@
 
 package dev.nocturn.desktop
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,12 +21,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import dev.nocturn.localapi.client.AudioQuality
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,6 +69,27 @@ internal fun SettingsScreen(ui: DesktopState) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp).padding(bottom = 24.dp),
     ) {
+        SettingsSection("外观")
+        SettingsCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("深色模式", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Switch(data.dark, { ui.library.save(ui.library.data.copy(dark = it)) })
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("配色", style = MaterialTheme.typography.titleMedium)
+            FlowRow(
+                Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                paletteOptions.forEach { option ->
+                    PaletteSwatch(option, data.palette == option.id, data.dark) {
+                        ui.library.save(ui.library.data.copy(palette = option.id))
+                    }
+                }
+            }
+        }
+
         SettingsSection("渲染")
         SettingsCard {
             Text("渲染模式", style = MaterialTheme.typography.titleMedium)
@@ -98,6 +124,30 @@ internal fun SettingsScreen(ui: DesktopState) {
 
         SettingsSection("播放与缓存")
         SettingsCard {
+            Text("在线音质", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                qualityChoices(profile?.vipLevel ?: 0).forEach { quality ->
+                    FilterChip(
+                        selected = ui.player.quality == quality,
+                        onClick = {
+                            ui.player.quality = quality
+                            ui.notify("在线音质将在下一首生效")
+                        },
+                        label = { Text(qualityLabel(quality)) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    )
+                }
+            }
+            Text(
+                "下一首生效，实际音质取决于音源和账号权限。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
             Text("播放设置", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text(
@@ -174,6 +224,22 @@ internal fun SettingsScreen(ui: DesktopState) {
             }
         }
 
+        SettingsSection("快捷键")
+        SettingsCard {
+            Text("键盘快捷键", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "查看搜索、播放、切歌、音量与窗口操作的快捷键。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { ui.help = true },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text("查看快捷键") }
+        }
+
         SettingsSection("关于")
         SettingsCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -221,6 +287,54 @@ internal fun SettingsScreen(ui: DesktopState) {
     }
 
     if (showPlaybackOptions) PlaybackOptions(ui.player) { showPlaybackOptions = false }
+}
+
+private fun qualityChoices(vipLevel: Int): List<AudioQuality> = buildList {
+    add(AudioQuality.Standard)
+    add(AudioQuality.Exhigh)
+    if (vipLevel > 0) {
+        add(AudioQuality.Lossless)
+        add(AudioQuality.Hires)
+        add(AudioQuality.Jyeffect)
+    }
+}
+
+private fun qualityLabel(quality: AudioQuality): String = when (quality) {
+    AudioQuality.Standard -> "标准"
+    AudioQuality.Higher -> "较高"
+    AudioQuality.Exhigh -> "极高"
+    AudioQuality.Lossless -> "无损"
+    AudioQuality.Hires -> "Hi-Res"
+    AudioQuality.Jyeffect -> "沉浸声"
+    AudioQuality.Dolby -> "杜比"
+    AudioQuality.Vivid -> "臻品"
+    AudioQuality.Jymaster -> "母带"
+    AudioQuality.Sky -> "超清"
+}
+
+@Composable
+private fun PaletteSwatch(option: PaletteOption, selected: Boolean, dark: Boolean, onClick: () -> Unit) {
+    val scheme = if (dark) option.darkScheme else option.lightScheme
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(
+            Modifier
+                .size(54.dp)
+                .then(
+                    if (selected) {
+                        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(4.dp)
+                    } else {
+                        Modifier.padding(4.dp)
+                    },
+                )
+                .clip(CircleShape)
+                .clickable(onClick = onClick),
+        ) {
+            drawArc(scheme.primary, 90f, 180f, useCenter = true)
+            drawArc(scheme.secondary, 270f, 90f, useCenter = true)
+            drawArc(scheme.tertiary, 0f, 90f, useCenter = true)
+        }
+        Text(option.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    }
 }
 
 @Composable

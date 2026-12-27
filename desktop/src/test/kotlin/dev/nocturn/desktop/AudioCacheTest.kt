@@ -1,5 +1,6 @@
 package dev.nocturn.desktop
 
+import dev.nocturn.localapi.client.AudioQuality
 import java.io.File
 import java.net.URI
 import kotlin.test.Test
@@ -60,5 +61,21 @@ class AudioCacheTest {
         cache.clear()
         assertNull(cache.lookup(track(1), false, uri))
         assertFalse(File(temporary.root, "audio").listFiles().orEmpty().any { it.isFile })
+    }
+
+    @Test
+    fun separatesCachedAudioByQuality() {
+        val cache = AudioCache(File(temporary.root, "audio")) { 1024 }
+        val uri = URI("https://example.invalid/audio.mp3")
+        val standard = assertNotNull(
+            cache.store(track(1), false, uri, source("standard.mp3", 8), AudioQuality.Standard),
+        )
+        assertNull(cache.lookup(track(1), false, uri, AudioQuality.Lossless))
+        val lossless = assertNotNull(
+            cache.store(track(1), false, uri, source("lossless.mp3", 8), AudioQuality.Lossless),
+        )
+        assertTrue(standard != lossless)
+        assertNotNull(cache.lookup(track(1), false, uri, AudioQuality.Standard))
+        assertNotNull(cache.lookup(track(1), false, uri, AudioQuality.Lossless))
     }
 }

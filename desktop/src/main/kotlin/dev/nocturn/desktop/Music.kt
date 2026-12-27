@@ -120,6 +120,7 @@ internal class Music(
 
     var sessionSaved by mutableStateOf(false)
         private set
+    var rememberLogin = true
     private var accountRevision = 0
     private var likedPlaylistIdCache: Long? = null
     private val artistCache = mutableMapOf<Long, List<ArtistRef>>()
@@ -161,27 +162,53 @@ internal class Music(
         val api = start()
         val result = api.pollQrLogin(key)
         if (result.state == QrLoginState.Authorized) {
-            val session = requireNotNull(result.cookie)
-            val account = requireNotNull(api.restoreSession(session).profile)
-            currentCoroutineContext().ensureActive()
-            accountRevision++
-            sessionSaved = sessions != null && try {
-                sessions.save(session)
-                true
-            } catch (_: Exception) {
-                runCatching { sessions?.clear() }
-                false
-            } catch (_: LinkageError) {
-                false
-            }
-            cookie = session
-            profile = account
-            likedPlaylistIdCache = null
+            acceptSession(requireNotNull(result.cookie), api)
         }
         return result.state
     }
 
+    suspend fun sendVerificationCode(phone: String, countryCode: String = "86") {
+        start().sendVerificationCode(phone, countryCode).success()
+    }
+
+    suspend fun loginWithCode(phone: String, captcha: String, countryCode: String = "86"): Boolean {
+        val body = start().loginWithCode(phone, captcha, countryCode).success()
+        val session = body.string("cookie")?.takeIf { it.isNotBlank() } ?: return false
+        acceptSession(session)
+        return true
+    }
+
+    suspend fun loginWithPassword(phone: String, password: String, countryCode: String = "86"): Boolean {
+        val body = start().loginWithPassword(phone, password, countryCode).success()
+        val session = body.string("cookie")?.takeIf { it.isNotBlank() } ?: return false
+        acceptSession(session)
+        return true
+    }
+
+    private suspend fun acceptSession(session: String, api: LocalApiClient? = null) {
+        val client = api ?: start()
+        val account = requireNotNull(client.restoreSession(session).profile)
+        currentCoroutineContext().ensureActive()
+        accountRevision++
+        sessionSaved = rememberLogin && sessions != null && try {
+            sessions.save(session)
+            true
+        } catch (_: Exception) {
+            runCatching { sessions?.clear() }
+            false
+        } catch (_: LinkageError) {
+            false
+        }
+        if (!rememberLogin) runCatching { sessions?.clear() }
+        cookie = session
+        profile = account
+        likedPlaylistIdCache = null
+    }
+
     suspend fun discover() = parseNewSongs(start().personalizedNewSongs(24, cookie))
+    suspend fun homeSongs(): List<Track> = start().homeRecommendations(cookie).songs.mapNotNull { song ->
+        Song.fromJson(song)
+    }.map { Track.online(it) }
 
     suspend fun daily(): List<Track> = start().dailySongs(requireNotNull(cookie)).success()
         .payload().objects("dailySongs").mapNotNull(Song::fromJson).map { Track.online(it) }
@@ -205,6 +232,19 @@ internal class Music(
     suspend fun hot() = start().searchHotDetail().objects("data").mapNotNull { it.string("searchWord") }.take(12)
 
     suspend fun search(query: String, offset: Int = 0) = start().searchSongPage(query, ApiPage(30, offset), cookie)
+    suspend fun searchCollections(query: String, tab: SearchTab, offset: Int = 0): SearchCollectionPage {
+        val type = when (tab) {
+            SearchTab.Playlists -> SearchType.Playlist
+            SearchTab.Albums -> SearchType.Album
+            SearchTab.Artists -> SearchType.Artist
+            SearchTab.Songs -> SearchType.Song
+        }
+        return parseSearchCollectionsPage(
+            start().search(query, type, ApiPage(30, offset), cookie = cookie),
+            tab,
+            offset,
+        )
+    }
 
     /**
      * Identity and hot songs come from `/artists`; detail, albums and follow count enrich it.
@@ -408,9 +448,9 @@ internal class Music(
         }.getOrNull()
     }
 
-    suspend fun source(track: Track): AudioSource? {
+    suspend fun source(track: Track, quality: AudioQuality = AudioQuality.Standard): AudioSource? {
         track.file?.let { return AudioSource(it.toURI()) }
-        return parseSource(start().songUrl(requireNotNull(track.id), cookie = cookie))
+        return parseSource(start().songUrl(requireNotNull(track.id), level = quality, cookie = cookie))
     }
 
     suspend fun lyrics(track: Track): List<LyricLine> {

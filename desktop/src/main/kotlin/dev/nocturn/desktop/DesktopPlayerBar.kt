@@ -63,49 +63,35 @@ internal fun DesktopPlayerBar(
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         BoxWithConstraints {
-            val wide = maxWidth >= 840.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val wide = maxWidth >= 840.dp * fontScale
+            val showDetails = maxWidth >= 580.dp + 80.dp * (fontScale - 1f)
+            val showMode = maxWidth >= 680.dp
             val inlineVolume = maxWidth >= 1100.dp
-            val inlineTransport = maxWidth >= 960.dp
-            val room = maxWidth >= 600.dp
-            Column {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(Modifier.padding(horizontal = if (wide) 20.dp else 8.dp, vertical = 4.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                            TrackSummary(
-                                player, wide, onArtistClick, onExpand,
-                                Modifier.weight(1f).clip(MaterialTheme.shapes.small),
-                            )
-                            if (room && player.current != null) LikeAction(liked, onLike)
-                        }
-                        if (wide && inlineTransport) {
-                            Row(
-                                Modifier.weight(1.35f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Transport(player)
-                                Timeline(player, Modifier.weight(1f).widthIn(max = 640.dp))
-                            }
-                        } else if (wide) {
-                            Column(Modifier.weight(1.35f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Transport(player)
-                                Timeline(player, Modifier.widthIn(max = 640.dp).fillMaxWidth())
-                            }
-                        } else Transport(player)
-                        Row(
-                            modifier = if (wide) Modifier.weight(1.15f) else Modifier,
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (room) ModeMenu(player)
-                            Volume(player, inlineVolume, if (inlineVolume) 72.dp else 100.dp)
-                            LyricsButton(lyricsOpen, player.current != null, onLyrics)
-                            ActionIcon(Icons.AutoMirrored.Outlined.QueueMusic, "播放队列", onClick = onQueue)
-                        }
-                    }
-                    if (!wide) Timeline(player, Modifier.widthIn(max = 640.dp).fillMaxWidth())
+            val summaryWidth = when {
+                wide -> (maxWidth * 0.18f).coerceIn(216.dp, 320.dp) + 80.dp * (fontScale - 1f)
+                showDetails -> 160.dp + 80.dp * (fontScale - 1f)
+                else -> 48.dp
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = if (wide) 20.dp else 8.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 6.dp),
+            ) {
+                Row(Modifier.width(summaryWidth), verticalAlignment = Alignment.CenterVertically) {
+                    TrackSummary(
+                        player, wide, showDetails, onArtistClick, onExpand,
+                        Modifier.weight(1f).clip(MaterialTheme.shapes.small),
+                    )
+                    if (wide && player.current != null) LikeAction(liked, onLike)
+                }
+                Transport(player)
+                Timeline(player, Modifier.weight(1f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (showMode) ModeMenu(player)
+                    Volume(player, inlineVolume, if (inlineVolume) 100.dp else 100.dp)
+                    LyricsButton(lyricsOpen, player.current != null, onLyrics)
+                    ActionIcon(Icons.AutoMirrored.Outlined.QueueMusic, "播放队列", onClick = onQueue)
                 }
             }
         }
@@ -185,16 +171,27 @@ internal fun ModeMenu(player: DesktopPlayer) {
 private fun TrackSummary(
     player: DesktopPlayer,
     wide: Boolean,
+    showDetails: Boolean,
     onArtistClick: (Track) -> Unit,
     onExpand: () -> Unit,
     modifier: Modifier,
 ) {
-    if (LocalAnimationsEnabled.current) {
-        Crossfade(player.current, modifier = modifier, label = "track-summary") { track ->
-            TrackLabel(track, wide, player.trial, onArtistClick, onExpand)
+    val current = player.current
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(positioning = TooltipAnchorPosition.Above),
+        tooltip = {
+            PlainTooltip { Text(current?.let { "${it.title} · ${it.artist}" } ?: "选择一首歌曲") }
+        },
+        state = rememberTooltipState(),
+        modifier = modifier,
+    ) {
+        if (LocalAnimationsEnabled.current) {
+            Crossfade(current, label = "track-summary") { track ->
+                TrackLabel(track, wide, showDetails, player.trial, onArtistClick, onExpand)
+            }
+        } else {
+            Box { TrackLabel(current, wide, showDetails, player.trial, onArtistClick, onExpand) }
         }
-    } else {
-        Box(modifier) { TrackLabel(player.current, wide, player.trial, onArtistClick, onExpand) }
     }
 }
 
@@ -202,6 +199,7 @@ private fun TrackSummary(
 private fun TrackLabel(
     track: Track?,
     wide: Boolean,
+    showDetails: Boolean,
     trial: Boolean,
     onArtistClick: (Track) -> Unit,
     onExpand: () -> Unit,
@@ -212,7 +210,7 @@ private fun TrackLabel(
             Modifier.size(if (wide) 48.dp else 44.dp).clip(MaterialTheme.shapes.small)
                 .clickable(enabled = track != null, onClickLabel = "展开播放器", onClick = onExpand),
         )
-        Column(Modifier.weight(1f)) {
+        if (showDetails) Column(Modifier.weight(1f)) {
             Text(
                 track?.title ?: "尚未播放",
                 style = MaterialTheme.typography.titleMedium,
@@ -305,11 +303,7 @@ private fun Timeline(player: DesktopPlayer, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun Volume(player: DesktopPlayer, inline: Boolean, sliderWidth: Dp = 100.dp) {
-    val icon = when {
-        player.muted -> Icons.AutoMirrored.Outlined.VolumeOff
-        player.volume < 0.5f -> Icons.AutoMirrored.Outlined.VolumeDown
-        else -> Icons.AutoMirrored.Outlined.VolumeUp
-    }
+    val icon = player.volumeIcon
     val label = if (player.muted) "取消静音" else "静音"
     val percent = volumePercent(player.volume, player.muted)
     if (inline) {
@@ -343,6 +337,12 @@ internal fun Volume(player: DesktopPlayer, inline: Boolean, sliderWidth: Dp = 10
             }
         }
     }
+}
+
+internal val DesktopPlayer.volumeIcon: ImageVector get() = when {
+    muted -> Icons.AutoMirrored.Outlined.VolumeOff
+    volume < 0.5f -> Icons.AutoMirrored.Outlined.VolumeDown
+    else -> Icons.AutoMirrored.Outlined.VolumeUp
 }
 
 @Composable

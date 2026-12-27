@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -13,7 +14,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -71,7 +74,22 @@ internal fun DesktopLyrics(
     trackKey: String,
     modifier: Modifier = Modifier,
     previewMs: Long? = null,
-) = key(trackKey) {
+) {
+    LaunchedEffect(player, trackKey) {
+        if (player.current?.key == trackKey && player.lyrics == null) player.reloadLyrics()
+    }
+    if (player.lyricsFailed) {
+        Column(
+            modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("歌词加载失败", style = MaterialTheme.typography.titleMedium)
+            TextButton(player::reloadLyrics) { Text("重试") }
+        }
+        return
+    }
+    key(trackKey) {
     val sample = player.progress
     val lyrics = player.lyrics
     LyricsView(
@@ -89,4 +107,5 @@ internal fun DesktopLyrics(
         positionDiscontinuity = sample.discontinuity,
         positionOverride = previewMs != null,
     )
+    }
 }

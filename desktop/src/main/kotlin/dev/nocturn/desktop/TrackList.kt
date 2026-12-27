@@ -179,7 +179,20 @@ internal fun SongRow(
                 Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (current) colors.primary else colors.onSurface)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (track.fee == 1) Text("VIP  ", color = colors.tertiary, style = NocturnText.eyebrow)
+                    if (track.fee == 1) {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraSmall,
+                            color = colors.tertiaryContainer,
+                        ) {
+                            Text(
+                                "VIP",
+                                Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                color = colors.onTertiaryContainer,
+                                style = NocturnText.eyebrow,
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                    }
                     val artistClickable = track.artists.any { it.id > 0L } || track.id != null
                     Text(
                         track.artist,

@@ -22,6 +22,7 @@ dependencies {
     implementation("org.jetbrains.compose.desktop:desktop-jvm-linux-x64:1.13.0")
     implementation("org.jetbrains.compose.material3:material3:1.13.0")
     implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
+    implementation("com.materialkolor:material-color-utilities:6.0.0")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
     for (module in listOf("base", "graphics", "media")) {

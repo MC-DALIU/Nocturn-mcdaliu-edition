@@ -1,5 +1,6 @@
 package dev.nocturn.desktop
 
+import dev.nocturn.localapi.client.AudioQuality
 import java.io.File
 import java.io.IOException
 import java.net.URI
@@ -17,17 +18,28 @@ internal class AudioCache(
     private val directory: File,
     private val limitBytes: () -> Long,
 ) {
-    fun lookup(track: Track, trial: Boolean, uri: URI): File? {
+    fun lookup(
+        track: Track,
+        trial: Boolean,
+        uri: URI,
+        quality: AudioQuality = AudioQuality.Standard,
+    ): File? {
         val id = track.id ?: return null
-        val file = target(id, trial, uri)
+        val file = target(id, trial, uri, quality)
         if (!file.isFile || file.length() <= 0L) return null
         file.setLastModified(System.currentTimeMillis())
         return file
     }
 
-    fun store(track: Track, trial: Boolean, uri: URI, source: File): File? {
+    fun store(
+        track: Track,
+        trial: Boolean,
+        uri: URI,
+        source: File,
+        quality: AudioQuality = AudioQuality.Standard,
+    ): File? {
         val id = track.id ?: return null
-        val target = target(id, trial, uri)
+        val target = target(id, trial, uri, quality)
         return try {
             directory.mkdirs()
             try {
@@ -66,10 +78,11 @@ internal class AudioCache(
         directory.listFiles()?.forEach { it.deleteRecursively() }
     }
 
-    private fun target(id: Long, trial: Boolean, uri: URI): File {
+    private fun target(id: Long, trial: Boolean, uri: URI, quality: AudioQuality): File {
         val extension = uri.path.substringAfterLast('.', "").lowercase(Locale.ROOT)
             .takeIf { it in setOf("mp3", "m4a", "flac", "aac", "wav") } ?: "mp3"
         val mode = if (trial) "trial" else "full"
-        return File(directory, "audio-$id-$mode.$extension")
+        val qualitySuffix = if (quality == AudioQuality.Standard) "" else "-${quality.value}"
+        return File(directory, "audio-$id-$mode$qualitySuffix.$extension")
     }
 }
