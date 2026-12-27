@@ -17,6 +17,7 @@ class MprisMappingTest {
         playing: Boolean = false,
         loading: Boolean = false,
         active: Boolean = false,
+        resumable: Boolean = false,
         volume: Float = 0.5f,
         muted: Boolean = false,
         speed: Float = 1f,
@@ -29,6 +30,7 @@ class MprisMappingTest {
         playing = playing,
         loading = loading,
         active = active,
+        resumable = resumable,
         volume = volume,
         muted = muted,
         speed = speed,
@@ -118,7 +120,11 @@ class MprisMappingTest {
         assertEquals("Playing", playbackStatus(hasTrack = true, playing = true, loading = false, active = true))
         assertEquals("Playing", playbackStatus(hasTrack = true, playing = false, loading = true, active = false))
         assertEquals("Paused", playbackStatus(hasTrack = true, playing = false, loading = false, active = true))
+        assertEquals("Paused", playbackStatus(hasTrack = true, playing = false, loading = false, active = false, resumable = true))
         assertEquals("Stopped", playbackStatus(hasTrack = true, playing = false, loading = false, active = false))
+        val restored = state(track = song(), active = false, resumable = true).toProperties()
+        assertEquals("Paused", restored.playbackStatus)
+        assertTrue(restored.canPause)
     }
 
     @Test

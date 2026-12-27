@@ -43,6 +43,8 @@ internal class DesktopPlayer(
     private var loadingWatchdog: Job? = null
     var active by mutableStateOf(false)
         private set
+    var resumable by mutableStateOf(false)
+        private set
     var queue by mutableStateOf(emptyList<Track>())
         private set
     var current by mutableStateOf<Track?>(null)
@@ -79,6 +81,7 @@ internal class DesktopPlayer(
     private var timer: Job? = null
     private var resumePositionMs = 0L
     private var pendingSeekMs = 0L
+    private var pendingPlayRequest = false
 
     fun setPlaybackSpeed(value: Float) {
         require(value in 0.5f..2f)
@@ -116,6 +119,7 @@ internal class DesktopPlayer(
                 playback?.cancel()
                 audio.stop()
                 active = false
+                resumable = false
                 loading = false
             } else if (active) audio.pause()
             notify("定时结束，已停止播放")
@@ -139,11 +143,23 @@ internal class DesktopPlayer(
             loading -> return
             current == null -> {
                 val tracks = initialTracks()
-                if (tracks.isEmpty()) notify("请先选择歌曲或打开音频文件") else play(tracks.first(), tracks)
+                if (tracks.isEmpty()) {
+                    pendingPlayRequest = true
+                    notify("请先选择歌曲或打开音频文件")
+                } else {
+                    pendingPlayRequest = false
+                    play(tracks.first(), tracks)
+                }
             }
-            !active -> play(requireNotNull(current), queue)
+            !active -> {
+                pendingPlayRequest = false
+                play(requireNotNull(current), queue)
+            }
             playing -> audio.pause()
-            else -> audio.resume()
+            else -> {
+                pendingPlayRequest = false
+                audio.resume()
+            }
         }
     }
 
@@ -152,10 +168,22 @@ internal class DesktopPlayer(
             loading -> Unit
             current == null -> {
                 val tracks = initialTracks()
-                if (tracks.isEmpty()) notify("请先选择歌曲或打开音频文件") else play(tracks.first(), tracks)
+                if (tracks.isEmpty()) {
+                    pendingPlayRequest = true
+                    notify("请先选择歌曲或打开音频文件")
+                } else {
+                    pendingPlayRequest = false
+                    play(tracks.first(), tracks)
+                }
             }
-            !active -> play(requireNotNull(current), queue)
-            !playing -> audio.resume()
+            !active -> {
+                pendingPlayRequest = false
+                play(requireNotNull(current), queue)
+            }
+            !playing -> {
+                pendingPlayRequest = false
+                audio.resume()
+            }
         }
     }
 
@@ -187,6 +215,7 @@ internal class DesktopPlayer(
         audio.stop()
         pendingNext = null
         active = false
+        resumable = false
         loading = false
         trial = false
         lyrics = null
@@ -203,8 +232,13 @@ internal class DesktopPlayer(
         val duration = restoredTrack?.durationMs?.takeIf { it > 0L } ?: Long.MAX_VALUE
         resumePositionMs = state.positionMs.coerceIn(0L, duration)
         progress = AudioProgress(resumePositionMs, restoredTrack?.durationMs ?: 0L, false)
+        resumable = restoredTrack != null
         audio.setVolume(if (muted) 0f else level)
         if (restoredTrack != null) lyricsJob = loadLyrics(restoredTrack)
+        if (pendingPlayRequest) {
+            pendingPlayRequest = false
+            if (restoredTrack != null) play(restoredTrack, restoredQueue)
+        }
     }
 
     /** One mouse-wheel notch equals one volume percentage point. */
@@ -269,6 +303,7 @@ internal class DesktopPlayer(
             current = null
             progress = AudioProgress(0, 0, false)
             active = false
+            resumable = false
             loading = false
             lyrics = null
             lyricsFailed = false
@@ -283,6 +318,7 @@ internal class DesktopPlayer(
     }
 
     fun play(track: Track, tracks: List<Track>) {
+        pendingPlayRequest = false
         val startAt = if (track.key == current?.key) {
             val duration = track.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
             resumePositionMs.coerceIn(0L, duration)
@@ -300,9 +336,11 @@ internal class DesktopPlayer(
         loadingWatchdog = null
         audio.stop()
         active = false
+        resumable = false
         pendingSeekMs = startAt
         progress = AudioProgress(startAt, track.durationMs, false)
         loading = true
+        resumable = false
         trial = false
         pendingNext = null
         current = track
@@ -315,6 +353,7 @@ internal class DesktopPlayer(
             loadingWatchdog = null
             loading = false
             active = false
+            resumable = false
             pendingSeekMs = 0L
             progress = progress.copy(playing = false)
             notify(message)
@@ -411,6 +450,7 @@ internal class DesktopPlayer(
                 },
                 onEnd = {
                     active = false
+                    resumable = false
                     loading = false
                     progress = progress.copy(positionMs = durationMs, playing = false)
                     if (stopAtEnd) {

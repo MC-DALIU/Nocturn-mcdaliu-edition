@@ -23,6 +23,7 @@ internal data class MprisState(
     val playing: Boolean,
     val loading: Boolean,
     val active: Boolean,
+    val resumable: Boolean = false,
     val volume: Float,
     val muted: Boolean,
     val speed: Float,
@@ -39,6 +40,7 @@ internal val EMPTY_MPRIS_STATE = MprisState(
     playing = false,
     loading = false,
     active = false,
+    resumable = false,
     volume = 0f,
     muted = false,
     speed = 1f,
@@ -53,6 +55,7 @@ internal fun DesktopPlayer.mprisState(): MprisState = MprisState(
     playing = playing,
     loading = loading,
     active = active,
+    resumable = resumable,
     volume = volume,
     muted = muted,
     speed = speed,
@@ -65,10 +68,16 @@ internal fun DesktopPlayer.mprisState(): MprisState = MprisState(
  * pausing keeps `active` set; a finished queue or a failed load leaves a current track behind with
  * `active` cleared, which is reported as Stopped.
  */
-internal fun playbackStatus(hasTrack: Boolean, playing: Boolean, loading: Boolean, active: Boolean): String = when {
+internal fun playbackStatus(
+    hasTrack: Boolean,
+    playing: Boolean,
+    loading: Boolean,
+    active: Boolean,
+    resumable: Boolean = false,
+): String = when {
     !hasTrack -> "Stopped"
     playing || loading -> "Playing"
-    active -> "Paused"
+    active || resumable -> "Paused"
     else -> "Stopped"
 }
 
@@ -283,7 +292,7 @@ internal data class MprisProperties(
 internal fun MprisState.toProperties(): MprisProperties {
     val hasTrack = hasTrack()
     return MprisProperties(
-        playbackStatus = playbackStatus(hasTrack, playing, loading, active),
+        playbackStatus = playbackStatus(hasTrack, playing, loading, active, resumable),
         loopStatus = loopStatus(mode),
         shuffle = shuffleEnabled(mode),
         metadata = mprisMetadata(track, durationMs),
@@ -292,7 +301,7 @@ internal fun MprisState.toProperties(): MprisProperties {
         canGoNext = queueSize > 0,
         canGoPrevious = queueSize > 0,
         canPlay = true,
-        canPause = hasTrack && active,
+        canPause = hasTrack && (active || resumable),
         canSeek = hasTrack && active && durationMs > 0L,
         canControl = true,
     )
