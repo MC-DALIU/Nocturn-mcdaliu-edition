@@ -82,6 +82,8 @@ internal class DesktopPlayer(
     private var resumePositionMs = 0L
     private var pendingSeekMs = 0L
     private var pendingPlayRequest = false
+    private val shuffle = ShuffleState()
+    private var shuffleActive = false
 
     fun setPlaybackSpeed(value: Float) {
         require(value in 0.5f..2f)
@@ -235,6 +237,8 @@ internal class DesktopPlayer(
         resumable = restoredTrack != null
         audio.setVolume(if (muted) 0f else level)
         if (restoredTrack != null) lyricsJob = loadLyrics(restoredTrack)
+        shuffle.reset()
+        shuffleActive = false
         if (pendingPlayRequest) {
             pendingPlayRequest = false
             if (restoredTrack != null) play(restoredTrack, restoredQueue)
@@ -255,15 +259,45 @@ internal class DesktopPlayer(
 
     private fun advance(step: Int, ended: Boolean = false) {
         if (queue.isEmpty()) return
+        syncShuffleMode()
+        if (mode == PlayMode.Shuffle) {
+            if (step > 0) {
+                if (pendingNext != null) {
+                    val next = requireNotNull(pendingNext)
+                    shuffle.remember(current)
+                    shuffle.discard(next)
+                    play(next, queue, preserveShuffle = true)
+                } else {
+                    shuffle.remember(current)
+                    val next = shuffle.next(queue, current) ?: return
+                    play(next, queue, preserveShuffle = true)
+                }
+            } else {
+                val next = shuffle.previous(queue) ?: return
+                play(next, queue, preserveShuffle = true)
+            }
+            return
+        }
         val index = queue.indexOf(current)
         val next = when {
             step > 0 && pendingNext != null -> requireNotNull(pendingNext)
             ended && mode == PlayMode.Single -> queue[index]
-            mode == PlayMode.Shuffle && queue.size > 1 -> queue.filterNot { it == current }.random()
             ended && mode == PlayMode.Order && index == queue.lastIndex -> return
             else -> queue[(index + step).mod(queue.size)]
         }
         play(next, queue)
+    }
+
+    private fun syncShuffleMode() {
+        if (mode == PlayMode.Shuffle) {
+            if (!shuffleActive) {
+                shuffleActive = true
+                shuffle.reset()
+            }
+        } else if (shuffleActive) {
+            shuffleActive = false
+            shuffle.reset()
+        }
     }
 
     fun enqueue(track: Track, next: Boolean = false) {
@@ -317,8 +351,10 @@ internal class DesktopPlayer(
         }
     }
 
-    fun play(track: Track, tracks: List<Track>) {
+    fun play(track: Track, tracks: List<Track>, preserveShuffle: Boolean = false) {
         pendingPlayRequest = false
+        syncShuffleMode()
+        if (!preserveShuffle || mode != PlayMode.Shuffle) shuffle.reset()
         val startAt = if (track.key == current?.key) {
             val duration = track.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
             resumePositionMs.coerceIn(0L, duration)
