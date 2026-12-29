@@ -77,6 +77,24 @@ internal fun parseNewSongs(response: JsonObject): List<Track> {
 
 internal class AudioSource(val uri: URI, val trial: Boolean = false)
 
+internal fun AudioQuality.displayName(): String = when (this) {
+    AudioQuality.Standard -> "标准"
+    AudioQuality.Higher -> "较高"
+    AudioQuality.Exhigh -> "极高"
+    AudioQuality.Lossless -> "无损"
+    AudioQuality.Hires -> "Hi-Res"
+    AudioQuality.Jyeffect -> "沉浸声"
+    AudioQuality.Dolby -> "杜比"
+    AudioQuality.Vivid -> "臻品"
+    AudioQuality.Jymaster -> "母带"
+    AudioQuality.Sky -> "超清"
+}
+
+internal fun audioFileSuffix(uri: URI): String {
+    val extension = uri.path.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    return if (extension in setOf("mp3", "m4a", "flac", "aac", "wav")) ".$extension" else ".mp3"
+}
+
 internal fun parseSource(response: JsonObject): AudioSource? {
     if ((response["code"] as? JsonPrimitive)?.intOrNull != 200) return null
     val data = (response["data"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return null

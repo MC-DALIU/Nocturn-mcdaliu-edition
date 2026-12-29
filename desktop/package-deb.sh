@@ -85,7 +85,7 @@ Maintainer: MC-DALIU <mc-daliu@users.noreply.github.com>
 Installed-Size: $installed_kb
 Homepage: https://github.com/MC-DALIU/Nocturn-mcdaliu-edition
 Depends: libgtk-3-0 | libgtk-3-0t64, libgstreamer1.0-0 | libgstreamer1.0-0t64, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, libasound2 | libasound2t64, libgl1, libegl1, libglx-mesa0, libfontconfig1, libfreetype6, libharfbuzz0b, libdbus-1-3 | libdbus-1-3t64, libx11-6, libxext6, libxrender1, libxtst6, libxi6, libxxf86vm1, libstdc++6, libgcc-s1, zlib1g, hicolor-icon-theme
-Suggests: gstreamer1.0-plugins-bad, gstreamer1.0-libav, pipewire-alsa | pulseaudio-alsa
+Suggests: mpv, gstreamer1.0-plugins-bad, gstreamer1.0-libav, pipewire-alsa | pulseaudio-alsa
 Provides: nocturn
 Conflicts: nocturn
 Description: Nocturn MC-DALIU Edition desktop music player

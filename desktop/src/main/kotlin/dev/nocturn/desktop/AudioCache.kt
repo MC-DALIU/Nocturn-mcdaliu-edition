@@ -9,6 +9,8 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Locale
 
+internal const val IMAGE_CACHE_LIMIT_MB = 64
+
 /**
  * Persistent cache for downloaded remote audio. Entries are keyed by song id, trial/full
  * status and container extension; the least recently used entry is evicted when the configured

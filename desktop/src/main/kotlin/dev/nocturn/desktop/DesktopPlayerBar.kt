@@ -68,6 +68,7 @@ internal fun DesktopPlayerBar(
             val showDetails = maxWidth >= 580.dp + 80.dp * (fontScale - 1f)
             val showMode = maxWidth >= 680.dp
             val inlineVolume = maxWidth >= 1100.dp
+            val timelineMax = maxWidth * 0.4f
             val summaryWidth = when {
                 wide -> (maxWidth * 0.18f).coerceIn(216.dp, 320.dp) + 80.dp * (fontScale - 1f)
                 showDetails -> 160.dp + 80.dp * (fontScale - 1f)
@@ -83,10 +84,12 @@ internal fun DesktopPlayerBar(
                         player, wide, showDetails, onArtistClick, onExpand,
                         Modifier.weight(1f).clip(MaterialTheme.shapes.small),
                     )
-                    if (wide && player.current != null) LikeAction(liked, onLike)
                 }
+                LikeAction(liked, onLike, enabled = player.current != null)
                 Transport(player)
-                Timeline(player, Modifier.weight(1f))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Timeline(player, Modifier.widthIn(max = timelineMax).fillMaxWidth())
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (showMode) ModeMenu(player)
                     Volume(player, inlineVolume, if (inlineVolume) 100.dp else 100.dp)
@@ -113,9 +116,9 @@ internal fun Modifier.volumeWheel(player: DesktopPlayer): Modifier = pointerInpu
 }
 
 @Composable
-private fun LikeAction(liked: Boolean, onLike: () -> Unit) {
+private fun LikeAction(liked: Boolean, onLike: () -> Unit, enabled: Boolean = true) {
     ActionIcon(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-        if (liked) "取消喜欢" else "喜欢", onClick = onLike)
+        if (liked) "取消喜欢" else "喜欢", enabled = enabled, onClick = onLike)
 }
 
 @Composable

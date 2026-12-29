@@ -21,6 +21,8 @@ Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客�
 
 ## 音频播放
 
+- 默认优先启动系统 `mpv` 作为音频后端，通过私有 Unix Socket 发送 `loadfile` / `seek` / `pause` / `speed` / `volume` 等 IPC 命令，并通过属性事件同步进度；支持 FLAC 等无损格式。
+- 未找到 `mpv` 可执行文件时回退 JavaFX Media；`NOCTURN_AUDIO_BACKEND=javafx` 或 `mpv` 可强制指定后端。
 - JavaFX 21 Media 在 Linux 只识别 FFmpeg `libavcodec` 54–60；宿主只有更新的 FFmpeg（如 Arch 的 9.x / `libavcodec.so.63`）时，`desktop/linux/prepare-media-libs.sh` 准备面向 glibc 2.28+ 的 BtbN FFmpeg 6.1 LGPL 共享库。
 - Gradle 的 `:desktop:run` / `:desktop:audioSmoke` 自动准备媒体库并设置 `LD_LIBRARY_PATH`；打包镜像放在 `assets/media-libs` 并由启动器包装脚本注入。
 - 设置 `NOCTURN_SKIP_MEDIA_LIBS=1` 可跳过自动准备。
@@ -68,7 +70,7 @@ Nocturn MC-DALIU Edition 当前分支已收敛为 Linux x86_64 专用桌面客�
 
 ## 验证记录
 
-- `./gradlew :desktop:test :local-api:hostTest :lyrics-ui:jvmTest` 通过；桌面测试 75 项、LocalAPI 客户端测试 65 项、歌词 UI 7 项，0 失败 0 跳过。
+- `./gradlew :desktop:test :local-api:hostTest :lyrics-ui:jvmTest` 通过；桌面测试 76 项、LocalAPI 客户端测试 65 项、歌词 UI 7 项，0 失败 0 跳过。
 - `local-api-node`：`npm ci && npm test`，62 项通过。
 - `./gradlew :desktop:audioSmoke` 通过。
 - `./desktop/package.sh` 生成镜像并通过启动脚本验证。

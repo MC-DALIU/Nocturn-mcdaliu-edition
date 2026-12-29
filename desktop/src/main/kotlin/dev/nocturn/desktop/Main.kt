@@ -337,8 +337,8 @@ internal class DesktopState(
     private var aboutLogoTaps = 0
     private var freeListenMonitor: Job? = null
     val audioCache = AudioCache(java.io.File(dataDir, "cache/audio")) {
-        library.data.cacheLimitMb.toLong() * 1024L * 1024L
-    }
+        (library.data.cacheLimitMb - IMAGE_CACHE_LIMIT_MB - 8).coerceAtLeast(48).toLong() * 1024L * 1024L
+    }.also { it.enforceLimit() }
     val player = DesktopPlayer(scope, music, notify, audioCache) { tracks }.apply {
         onPlayed = library::played
         onPlayRequest = { playListRequest?.cancel() }
@@ -387,8 +387,14 @@ internal class DesktopState(
         }
     }
 
-    fun liked(track: Track): Boolean =
-        track.id?.let { it in likedIds } ?: library.data.liked.any { it.key == track.key }
+    fun liked(track: Track): Boolean {
+        val id = track.id
+        if (id != null) {
+            if (id in likedIds) return true
+            return selected == Destination.Liked && liked.tracks.any { it.key == track.key }
+        }
+        return library.data.liked.any { it.key == track.key }
+    }
 
     fun loadLiked(offset: Int = 0) {
         if (music.profile == null) {
@@ -407,7 +413,10 @@ internal class DesktopState(
                 likedOffset = page.nextOffset
                 TrackPage(page.tracks, page.nextOffset)
             },
-            onPage = { previous, updated -> player.extendQueueIfPrefix(previous, updated) },
+            onPage = { previous, updated ->
+                likedIds = likedIds + updated.mapNotNull { it.id }
+                player.extendQueueIfPrefix(previous, updated)
+            },
         )
     }
 
@@ -956,7 +965,7 @@ private fun NocturnDesktop(
             .diskCache {
                 DiskCache.Builder()
                     .directory(java.io.File(dataFolder, "cache/coil").toOkioPath())
-                    .maxSizeBytes(256L * 1024 * 1024)
+                    .maxSizeBytes(IMAGE_CACHE_LIMIT_MB.toLong() * 1024 * 1024)
                     .build()
             }
             .build()

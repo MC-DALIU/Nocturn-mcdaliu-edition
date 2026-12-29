@@ -105,6 +105,7 @@ Requires: gstreamer1
 Requires: gstreamer1-plugins-base
 Requires: gstreamer1-plugins-good
 Requires: hicolor-icon-theme
+Suggests: mpv
 
 %description
 Nocturn MC-DALIU Edition is a third-party NetEase Cloud Music Linux desktop

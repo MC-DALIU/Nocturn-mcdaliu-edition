@@ -61,7 +61,7 @@ internal fun SettingsScreen(ui: DesktopState) {
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
 
-    LaunchedEffect(cacheRevision) {
+    LaunchedEffect(cacheRevision, data.cacheLimitMb) {
         cacheBytes = withContext(Dispatchers.IO) { directoryBytes(File(ui.dataDir, "cache")) }
     }
 
@@ -143,7 +143,7 @@ internal fun SettingsScreen(ui: DesktopState) {
                 }
             }
             Text(
-                "下一首生效，实际音质取决于音源和账号权限。",
+                "下一首生效，实际音质取决于音源和账号权限；当前解码器不支持无损 FLAC 时会自动回退到极高音质。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -166,12 +166,12 @@ internal fun SettingsScreen(ui: DesktopState) {
             Text("缓存", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text(
-                "缓存占用：${cacheBytes?.let(::formatCacheSize) ?: "计算中…"}",
+                "缓存占用（音频 + 图片）：${cacheBytes?.let(::formatCacheSize) ?: "计算中…"}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            Text("缓存上限", style = MaterialTheme.typography.labelLarge)
+            Text("缓存上限（音频 + 图片）", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(4.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -199,7 +199,7 @@ internal fun SettingsScreen(ui: DesktopState) {
             ) { Text("清除缓存") }
             Spacer(Modifier.height(8.dp))
             Text(
-                "在线歌曲会缓存到数据目录，超过上限时按最近使用时间淘汰最早的条目；单曲下载上限 128 MiB。",
+                "图片缓存最多 ${IMAGE_CACHE_LIMIT_MB} MB，音频缓存占用剩余额度（预留约 8 MB 索引空间）；在线歌曲超过额度时按最近使用时间淘汰最早的条目，单曲下载上限 128 MiB。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

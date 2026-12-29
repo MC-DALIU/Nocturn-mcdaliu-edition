@@ -20,7 +20,7 @@ internal data class AudioProgress(
 )
 
 /** The desktop window owns this bridge. Commands and callbacks run on the Swing EDT. */
-internal class DesktopAudio : AutoCloseable {
+internal class JavaFxAudio : AudioBackend {
     private var initialized = false
     private var ownsRuntime = false
     private var closed = false
@@ -28,14 +28,14 @@ internal class DesktopAudio : AutoCloseable {
     @Volatile
     private var current: Track? = null
 
-    fun play(
+    override fun play(
         uri: URI,
         volume: Float,
         onUpdate: (AudioProgress) -> Unit,
         onEnd: () -> Unit,
         onError: () -> Unit,
-        temporaryFile: Path? = null,
-        speed: Float = 1f,
+        temporaryFile: Path?,
+        speed: Float,
     ) {
         if (closed) return
         stop()
@@ -62,18 +62,18 @@ internal class DesktopAudio : AutoCloseable {
         }
     }
 
-    fun pause() {
+    override fun pause() {
         current?.runOnFx { player?.pause() }
     }
 
-    fun resume() {
+    override fun resume() {
         current?.let { track ->
             track.timeout.restart()
             track.runOnFx { player?.play() }
         }
     }
 
-    fun seek(positionMs: Long) {
+    override fun seek(positionMs: Long) {
         current?.runOnFx {
             val active = player ?: return@runOnFx
             val duration = active.totalDuration.millisOrZero()
@@ -83,15 +83,15 @@ internal class DesktopAudio : AutoCloseable {
         }
     }
 
-    fun setSpeed(speed: Float) {
+    override fun setSpeed(speed: Float) {
         current?.runOnFx { changeSpeed(speed) }
     }
 
-    fun setVolume(volume: Float) {
+    override fun setVolume(volume: Float) {
         current?.runOnFx { player?.volume = perceptualVolume(volume).toDouble() }
     }
 
-    fun stop() {
+    override fun stop() {
         val track = current ?: return
         current = null
         track.timeout.stop()

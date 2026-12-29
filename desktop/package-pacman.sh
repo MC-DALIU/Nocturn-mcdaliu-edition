@@ -96,6 +96,7 @@ depends=(
     'libxxf86vm'
 )
 optdepends=(
+    'mpv: lossless/FLAC audio backend'
     'pipewire-alsa: ALSA output through PipeWire'
     'gst-plugins-bad: additional audio codec support'
     'gst-libav: additional audio codec support'

@@ -351,7 +351,12 @@ internal class DesktopPlayer(
         }
     }
 
-    fun play(track: Track, tracks: List<Track>, preserveShuffle: Boolean = false) {
+    fun play(
+        track: Track,
+        tracks: List<Track>,
+        preserveShuffle: Boolean = false,
+        requestedQuality: AudioQuality = quality,
+    ) {
         pendingPlayRequest = false
         syncShuffleMode()
         if (!preserveShuffle || mode != PlayMode.Shuffle) shuffle.reset()
@@ -411,7 +416,7 @@ internal class DesktopPlayer(
                 }
             }
             val source = try {
-                music.source(track, quality)
+                music.source(track, requestedQuality)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -428,11 +433,11 @@ internal class DesktopPlayer(
             var playbackFile: File? = null
             var temporary: java.nio.file.Path? = null
             if (source.uri.scheme == "https") {
-                val cached = audioCache?.lookup(track, source.trial, source.uri, quality)
+                val cached = audioCache?.lookup(track, source.trial, source.uri, requestedQuality)
                 if (cached != null) {
                     playbackFile = cached
                 } else {
-                    val suffix = if (source.uri.path.endsWith(".m4a", ignoreCase = true)) ".m4a" else ".mp3"
+                    val suffix = audioFileSuffix(source.uri)
                     val file = try {
                         Files.createTempFile("nocturn-audio-${ProcessHandle.current().pid()}-", suffix)
                     } catch (_: java.io.IOException) {
@@ -442,7 +447,7 @@ internal class DesktopPlayer(
                     try {
                         preparePlaybackFile(source.uri, file)
                         ensureActive()
-                        val stored = audioCache?.store(track, source.trial, source.uri, file.toFile(), quality)
+                        val stored = audioCache?.store(track, source.trial, source.uri, file.toFile(), requestedQuality)
                         if (stored != null) {
                             playbackFile = stored
                         } else {
@@ -494,7 +499,17 @@ internal class DesktopPlayer(
                         notify("本首已播完，已停止播放")
                     } else advance(1, ended = true)
                 },
-                onError = { failed("播放失败，请检查音源和音频设备后重试") },
+                onError = {
+                    val fallback = fallbackQuality(requestedQuality)
+                    if (fallback != null && current?.key == track.key) {
+                        notify("${requestedQuality.displayName()}播放失败，已切换为${fallback.displayName()}音质")
+                        scope.launch {
+                            play(track, tracks, preserveShuffle = true, requestedQuality = fallback)
+                        }
+                    } else {
+                        failed("播放失败，请检查音源和音频设备后重试")
+                    }
+                },
             )
         }
         if (loading) {
@@ -528,7 +543,7 @@ internal class DesktopPlayer(
                 val source = music.source(track, quality) ?: return@launch
                 if (source.uri.scheme != "https") return@launch
                 if (cache.lookup(track, source.trial, source.uri, quality) != null) return@launch
-                val suffix = if (source.uri.path.endsWith(".m4a", ignoreCase = true)) ".m4a" else ".mp3"
+                val suffix = audioFileSuffix(source.uri)
                 val file = try {
                     Files.createTempFile("nocturn-prefetch-${ProcessHandle.current().pid()}-", suffix)
                 } catch (_: java.io.IOException) {
@@ -561,6 +576,13 @@ internal class DesktopPlayer(
             mode == PlayMode.Order && index == queue.lastIndex -> null
             else -> queue[(index + 1).mod(queue.size)]
         }
+    }
+
+    private fun fallbackQuality(quality: AudioQuality): AudioQuality? = when (quality) {
+        AudioQuality.Sky, AudioQuality.Jymaster, AudioQuality.Vivid, AudioQuality.Dolby,
+        AudioQuality.Jyeffect, AudioQuality.Hires, AudioQuality.Lossless -> AudioQuality.Exhigh
+        AudioQuality.Exhigh, AudioQuality.Higher -> AudioQuality.Standard
+        AudioQuality.Standard -> null
     }
 
     private fun loadLyrics(track: Track): Job = scope.launch {
